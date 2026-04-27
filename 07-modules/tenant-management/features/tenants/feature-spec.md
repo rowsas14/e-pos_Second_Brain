@@ -1,0 +1,1 @@
+This file defines the practical scope, business rules, workflow, permissions, validation, and data touchpoints for the Tenants feature in the Tenant Management module. It should be used before implementation so developers and AI coding assistants change only the relevant files and behavior.

@@ -1,0 +1,1 @@
+This file tracks important changes, decisions, bugs, and implementation notes for the Orders feature in the E-Commerce Orders module. It should keep historical context separate from the active feature specification.

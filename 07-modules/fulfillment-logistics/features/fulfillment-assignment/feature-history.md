@@ -1,0 +1,1 @@
+This file tracks important changes, decisions, bugs, and implementation notes for the Fulfillment Assignment feature in the Fulfillment and Logistics module. It should keep historical context separate from the active feature specification.

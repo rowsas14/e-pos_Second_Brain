@@ -1,0 +1,1 @@
+This file documents Overall Changelog within the project-history guide area. It should later be expanded only with project-specific content from the BRD, schema, backend architecture, frontend architecture, or approved implementation decisions.

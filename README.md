@@ -1,0 +1,1 @@
+This file introduces the Unified E-POS + E-Commerce second brain as the top-level documentation index. It should point readers to the active product, architecture, data, API, backend, frontend, module, workflow, security, testing, delivery, template, and project-history areas.

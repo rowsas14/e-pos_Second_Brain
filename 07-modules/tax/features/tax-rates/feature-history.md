@@ -1,0 +1,1 @@
+This file tracks important changes, decisions, bugs, and implementation notes for the Tax Rates feature in the Tax module. It should keep historical context separate from the active feature specification.

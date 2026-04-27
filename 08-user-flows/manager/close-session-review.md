@@ -1,0 +1,1 @@
+This file documents the Close Session Review workflow for the Manager role. It should capture the business path, decision points, permissions, and expected outcomes without adding implementation code.

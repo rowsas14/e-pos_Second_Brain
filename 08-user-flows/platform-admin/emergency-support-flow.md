@@ -1,0 +1,1 @@
+This file documents the Emergency Support Flow workflow for the Platform Admin role. It should capture the business path, decision points, permissions, and expected outcomes without adding implementation code.

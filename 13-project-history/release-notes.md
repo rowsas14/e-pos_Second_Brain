@@ -1,0 +1,1 @@
+This file documents Release Notes within the project-history guide area. It should later be expanded only with project-specific content from the BRD, schema, backend architecture, frontend architecture, or approved implementation decisions.
