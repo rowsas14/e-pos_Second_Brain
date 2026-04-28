@@ -88,18 +88,18 @@ Phase 2 items may be documented as future direction but must not drive Phase 1 d
 
 ## Module Scope Map
 
-| Module Folder | Scope Direction |
-|---|---|
-| [../07-modules/tenant-management/](../07-modules/tenant-management/) | Tenant identity, status, mode, outlets, and tenant setup. |
-| [../07-modules/platform-administration/](../07-modules/platform-administration/) | Platform-side tenant onboarding, support, subscription, and feature capability assignment. |
-| [../07-modules/identity-access/](../07-modules/identity-access/) | Tenant staff, roles, permissions, JWT, RBAC, and configurable access. |
-| [../07-modules/catalog/](../07-modules/catalog/) | Products, variants, categories, brands, suppliers, images, attributes, and channel availability. |
-| [../07-modules/inventory/](../07-modules/inventory/) | Stock balances, movement ledger, reservations, transfers, stocktakes, and adjustments. |
-| [../07-modules/sales-pos/](../07-modules/sales-pos/) | POS billing, till sessions, hold/recall, payments, receipts, returns, exchanges, and offline flow. |
-| [../07-modules/ecommerce-orders/](../07-modules/ecommerce-orders/) | Carts, checkout, order placement, address snapshots, statuses, and fulfillment readiness. |
-| [../07-modules/payments/](../07-modules/payments/) | Unified payment records, transactions, allocations, refunds, and exchange difference settlement. |
-| [../07-modules/returns-exchanges/](../07-modules/returns-exchanges/) | Return documents, return lines, exchange documents, refund allocation, and stock effects. |
-| [../07-modules/settings-configuration/](../07-modules/settings-configuration/) | Feature flags, tenant settings, UI themes, channel/outlet/user scoped configuration. |
+| Module Folder                                                                    | Scope Direction                                                                                    |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [../07-modules/tenant-management/](../07-modules/tenant-management/)             | Tenant identity, status, mode, outlets, and tenant setup.                                          |
+| [../07-modules/platform-administration/](../07-modules/platform-administration/) | Platform-side tenant onboarding, support, subscription, and feature capability assignment.         |
+| [../07-modules/identity-access/](../07-modules/identity-access/)                 | Tenant staff, roles, permissions, JWT, RBAC, and configurable access.                              |
+| [../07-modules/catalog/](../07-modules/catalog/)                                 | Products, variants, categories, brands, suppliers, images, attributes, and channel availability.   |
+| [../07-modules/inventory/](../07-modules/inventory/)                             | Stock balances, movement ledger, reservations, transfers, stocktakes, and adjustments.             |
+| [../07-modules/sales-pos/](../07-modules/sales-pos/)                             | POS billing, till sessions, hold/recall, payments, receipts, returns, exchanges, and offline flow. |
+| [../07-modules/ecommerce-orders/](../07-modules/ecommerce-orders/)               | Carts, checkout, order placement, address snapshots, statuses, and fulfillment readiness.          |
+| [../07-modules/payments/](../07-modules/payments/)                               | Unified payment records, transactions, allocations, refunds, and exchange difference settlement.   |
+| [../07-modules/returns-exchanges/](../07-modules/returns-exchanges/)             | Return documents, return lines, exchange documents, refund allocation, and stock effects.          |
+| [../07-modules/settings-configuration/](../07-modules/settings-configuration/)   | Feature flags, tenant settings, UI themes, channel/outlet/user scoped configuration.               |
 
 ## Implementation Boundary Checklist
 

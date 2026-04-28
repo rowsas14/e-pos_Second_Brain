@@ -1,172 +1,152 @@
 ---
-title: State Management Rules
-owner: Frontend Team
-status: draft
-last_reviewed: 2026-04-26
+title: "State Management Rules"
+folder: "06-frontend/"
+document_type: "frontend-guide"
+status: "active"
+owner: "frontend-team"
+last_reviewed: "2026-04-27"
 tags:
   - frontend
   - zustand
   - tanstack-query
   - state-management
+  - caching
 ---
 
 # State Management Rules
 
 ## Purpose
 
-This file defines how frontend state is split between TanStack Query and Zustand.
-It prevents mixing server data, POS workflow state, UI state, offline state, and session state into one unclear store.
+This file explains what belongs in Zustand, what belongs in TanStack Query, and what belongs in offline persistent storage.
 
-## Read before this
+Wrong state placement causes stale data, security mistakes, and POS workflow bugs.
 
-- [api-client-and-query-rules.md](api-client-and-query-rules.md)
-- [frontend-folder-structure.md](frontend-folder-structure.md)
+---
 
-## Read after this
+## Related Documents
 
-- [offline-frontend-rules.md](offline-frontend-rules.md)
-- [pos-ui-rules.md](pos-ui-rules.md)
-
-## Core rule
-
-Use TanStack Query for server state. Use Zustand for local client workflow state.
-
-## Server state examples
-
-Use TanStack Query for:
-
-- product list and product detail;
-- variant lookup by barcode/SKU;
-- customer search;
-- inventory balances;
-- sale/order lookup;
-- payment status;
-- return/exchange records;
-- tenant settings and theme from backend;
-- feature flags and permissions returned by session/access API;
-- reports and dashboard summaries.
-
-## Zustand store layout
-
-The uploaded frontend architecture defines:
-
-```text
-state/
-├── app.store.ts
-├── session.store.ts
-├── till.store.ts
-├── cart.store.ts
-├── ui.store.ts
-├── offline.store.ts
-└── cart.orchestrator.ts
-```
-
-Keep these stores focused.
-
-## Store responsibilities
-
-| Store | Responsibility |
+| Document | Why to Read |
 |---|---|
-| `app.store.ts` | App-wide flags that are not server collections. |
-| `session.store.ts` | Current frontend session view, selected outlet/till context, safe access snapshot. |
-| `till.store.ts` | Open till workflow state and till-related UI state. |
-| `cart.store.ts` | Current POS cart draft, selected customer, local quantity edits, held sale view state. |
-| `ui.store.ts` | Modals, drawers, selected panels, notifications, non-persistent UI state. |
-| `offline.store.ts` | Connectivity state, queued transaction visibility, sync progress display. |
-| `cart.orchestrator.ts` | Coordinates cart actions that touch cart, pricing, scanner result, and checkout workflow. |
+| [Frontend Caching Rules](./frontend-caching-rules.md) | Understand frontend cache boundaries. |
+| [API Client and Query Rules](./api-client-and-query-rules.md) | Understand server state caching. |
+| [Offline Frontend Rules](./offline-frontend-rules.md) | Understand offline POS storage. |
+| [POS UI Rules](./pos-ui-rules.md) | Understand POS workflow state. |
 
-## What not to store in Zustand
+---
 
-Do not store these as primary state:
-
-- full product catalogue;
-- inventory balance as authority;
-- completed sales history;
-- reports;
-- payment transaction history;
-- tenant settings as manually edited global state;
-- customer master data;
-- backend permissions as hard-coded client truth.
-
-## Cart state rule
-
-The POS cart can exist in Zustand because it is an in-progress client workflow.
-However:
-
-- final pricing must be validated by backend;
-- sale completion must be confirmed by backend or queued offline according to rules;
-- inventory must not be treated as updated until sync/backend confirmation;
-- cart state must include enough data for the cashier to continue work during offline-safe operation.
-
-## Offline state rule
-
-Offline state in the frontend is for visibility and workflow control.
-It must not silently resolve backend conflicts.
-
-Track:
-
-- online/offline status;
-- pending queue count;
-- current sync status;
-- failed sync items;
-- cashier-facing warning text;
-- disabled payment method state for network-required methods.
-
-## Session and tenant state rule
-
-Session state may hold a frontend-safe snapshot of:
-
-- user id;
-- tenant id or tenant context indicator;
-- outlet selection;
-- till selection;
-- role/permission summary;
-- enabled feature keys;
-- theme/config version.
-
-Do not allow tenant-bound staff users to switch tenant context from UI state.
-
-## Orchestration rule
-
-Use orchestrators when one user action coordinates multiple local stores or feature services.
-
-Example: barcode scan to cart add flow
+## Main Rule
 
 ```text
-scanner input
-  ↓
-cart.orchestrator
-  ↓
-variant lookup query/API
-  ↓
-cart.store add/update line
-  ↓
-ui.store show feedback
+Server state → TanStack Query
+Offline persistent POS data → IndexedDB / core offline layer
+Temporary UI workflow → Zustand
+Final validation → Backend
 ```
 
-Do not put this full flow inside a visual button component.
+---
 
-## Payment state rule
+## Zustand Should Store
 
-Payment screen may hold local payment method selections and entered cash/card/QR split amounts.
-Final payment capture and allocation are backend workflows.
+Allowed Zustand state:
 
-## Return/exchange state rule
+- current cart UI state,
+- payment step state,
+- selected customer in active POS session,
+- modal open/close state,
+- till session UI state,
+- active POS panel/tab,
+- offline sync panel state,
+- temporary form wizard state.
 
-Return/exchange screens may hold selected original lines and replacement items.
-Final return, refund, exchange, and stock movement results must come from backend responses.
+Zustand is good for local interaction flow.
 
-## Checklist before adding Zustand state
+---
 
-- [ ] Is the state local to a workflow or UI interaction?
-- [ ] Is it not a backend-owned collection?
-- [ ] Can it be cleared safely after route/session end?
-- [ ] Does it avoid bypassing backend validation?
-- [ ] Does it support offline POS behavior where required?
-- [ ] Is the store name aligned with `frontend-naming-conventions.md`?
+## Zustand Should Not Store
 
-## Related files
+Do not use Zustand as server cache for:
 
-- [api-client-and-query-rules.md](api-client-and-query-rules.md)
-- [offline-frontend-rules.md](offline-frontend-rules.md)
-- [../05-backend/offline-sync-backend-rules.md](../05-backend/offline-sync-backend-rules.md)
+- product list,
+- category list,
+- brand list,
+- price list,
+- inventory balance source of truth,
+- role permissions as final authority,
+- feature flags as final authority,
+- report data.
+
+Use TanStack Query for these.
+
+---
+
+## TanStack Query Should Store
+
+Use TanStack Query for backend-owned data:
+
+- products,
+- variants,
+- categories,
+- brands,
+- prices,
+- customers,
+- orders,
+- feature flags,
+- tenant settings,
+- reports,
+- search results.
+
+Mutations must invalidate affected queries.
+
+---
+
+## Offline Store Should Store
+
+Use IndexedDB/offline layer for:
+
+- offline product catalog snapshot,
+- barcode lookup data,
+- offline prices/tax/config,
+- held sales,
+- offline sales queue,
+- sync status,
+- failed sync records.
+
+This data must be scoped by tenant/outlet/device where needed.
+
+---
+
+## POS State Example
+
+| State | Tool |
+|---|---|
+| Current scanned cart | Zustand |
+| Product lookup result online | TanStack Query |
+| Offline product lookup data | IndexedDB/offline store |
+| Payment step UI | Zustand |
+| Saved transaction queue | IndexedDB/offline store |
+| Sync status panel open/close | Zustand |
+
+---
+
+## Security Rule
+
+Frontend state is not security.
+
+Even if Zustand or TanStack Query says a user has access, backend must still check:
+
+- JWT,
+- tenant,
+- role permission,
+- feature access,
+- business rule.
+
+---
+
+## Checklist
+
+- [ ] Server-owned data uses TanStack Query.
+- [ ] Offline persistent data uses offline store.
+- [ ] Zustand contains only local workflow/UI state.
+- [ ] Mutations invalidate queries.
+- [ ] State is tenant/outlet scoped where needed.
+- [ ] Backend remains final authority.

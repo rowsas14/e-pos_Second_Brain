@@ -1,155 +1,155 @@
 ---
-title: Tenant Context API Rules
-folder: 04-api
-status: draft
-owner: backend-architecture
-last_reviewed: 2026-04-25
-tags: [api, tenant-isolation, multi-tenant, security]
+title: "Tenant Context API Rules"
+folder: "04-api/"
+document_type: "api-guide"
+status: "active"
+owner: "backend-team"
+last_reviewed: "2026-04-27"
+tags:
+  - api
+  - tenant-context
+  - multi-tenant
+  - caching
 ---
 
 # Tenant Context API Rules
 
 ## Purpose
 
-This file defines how tenant context must be handled in APIs.
-Tenant isolation is mandatory across backend, database, frontend, reports, offline sync, feature access, and audit logs.
+This file explains how APIs must handle tenant context in the Unified E-POS + E-Commerce platform.
 
-Read before this file:
+Tenant isolation is mandatory. Every tenant-scoped API must resolve and enforce tenant context safely.
 
-- [../02-architecture/tenancy-model.md](../02-architecture/tenancy-model.md)
-- [../03-data/tenant-consistency-rules.md](../03-data/tenant-consistency-rules.md)
+---
 
-Read after this file:
+## Related Documents
 
-- [auth-and-authorization.md](auth-and-authorization.md)
-- [feature-access-api-rules.md](feature-access-api-rules.md)
+| Document | Why to Read |
+|---|---|
+| [API Overview](./api-overview.md) | Understand API structure. |
+| [Auth and Authorization](./auth-and-authorization.md) | Understand JWT and RBAC. |
+| [Feature Access API Rules](./feature-access-api-rules.md) | Understand feature checks. |
+| [Tenancy Model](../02-architecture/tenancy-model.md) | Understand tenant rules. |
+| [Backend Caching Strategy](../05-backend/caching-strategy.md) | Understand tenant-safe cache keys. |
 
-## Core Rule
-
-Every tenant-scoped API request must resolve exactly one tenant context before accessing tenant data.
-Do not query or mutate tenant-owned records without tenant context.
+---
 
 ## Tenant Context Sources
 
-The implementation may resolve tenant context from a trusted route, host, session, token, or configured tenant selection flow.
-Regardless of transport choice, the resolved tenant must be server-controlled and validated.
+Tenant context may come from:
 
-Do not treat arbitrary request-body `tenantId` as trusted context for tenant operations.
+- authenticated tenant staff user,
+- customer session tied to a tenant storefront,
+- selected tenant outlet/session,
+- platform admin action targeting a tenant.
 
-## Tenant-Scoped Entities
+Do not accept arbitrary `tenant_id` from request body for normal tenant user actions.
 
-Tenant context applies to entities such as:
+---
 
-- outlets
-- users
-- roles
-- products and variants
-- inventory balances and stock movements
-- customers and memberships
-- sales and sale lines
-- carts and orders
-- discounts and coupons
-- payments and refunds
-- returns and exchanges
-- deliveries
-- receipts
-- feature flags, themes, and settings
-- audit logs
+## Platform Admin Boundary
 
-See [../03-data/entities/](../03-data/entities/) for entity references.
+Platform Admin APIs may target tenants for setup, support, activation, feature assignment, or subscription control.
 
-## API Request Flow
+Tenant user APIs must not behave like platform admin APIs.
 
-```text
-Incoming Request
-  -> Authenticate actor
-  -> Resolve tenant context
-  -> Validate actor belongs to tenant or has platform authority
-  -> Validate resource belongs to tenant
-  -> Validate permission and feature access
-  -> Execute use case
-  -> Persist using tenant-aware rules
-  -> Audit sensitive action
-```
+Rules:
 
-## Platform Admin Exception
+- Platform admin identity is separate from tenant users.
+- Platform admin action must explicitly target a tenant when needed.
+- Tenant user action must use tenant from authenticated context.
 
-Platform Admin APIs can target tenants as managed platform resources.
-This is not the same as becoming a tenant staff user.
+---
 
-Example platform admin action:
-
-```text
-PUT /api/v1/platform/tenants/{tenantId}/feature-capabilities
-```
-
-The action targets a tenant, but it is authorized by platform identity and must be audited.
-
-## Tenant Staff Rule
+## Tenant User Boundary
 
 Tenant staff users are tenant-bound.
-A tenant staff user must never select or submit another tenant ID to cross into another tenant's data.
 
-Required validations:
+Rules:
 
-- `users.tenant_id` matches resolved tenant
-- role assignment belongs to the same tenant
-- outlet assignment belongs to the same tenant
-- resource belongs to the same tenant
+- A staff user belongs to exactly one tenant.
+- Staff user must not access another tenant's data.
+- Outlet role must belong to the same tenant.
+- Tenant and outlet context must match.
 
-## Customer Rule
+---
+
+## Customer Boundary
 
 Customer records are tenant-specific.
-E-Commerce customer APIs must validate customer, auth account, cart, order, address, and membership under the same tenant.
 
-The same email under two tenants means two separate customer identities.
+Rules:
 
-## POS Tenant Context
+- Same email may exist under different tenants.
+- Customer auth and membership must remain tenant-scoped.
+- Customer APIs must not return cross-tenant customer records.
 
-POS APIs need tenant context plus operational context.
+---
 
-| Context | Required for |
+## Tenant Context Validation
+
+For tenant-scoped APIs, validate:
+
+- authenticated user tenant,
+- target record tenant,
+- outlet tenant where applicable,
+- customer tenant where applicable,
+- feature flag tenant,
+- role/permission tenant,
+- cache key tenant when caching is used.
+
+---
+
+## Cache Key Rule
+
+Any tenant-scoped API response cached by backend must use a tenant-safe cache key.
+
+Good:
+
+```text
+tenant:{tenantId}:catalog:variant:{variantId}
+tenant:{tenantId}:settings:{scope}:{settingKey}
+tenant:{tenantId}:pricing:variant:{variantId}:outlet:{outletId}
+```
+
+Bad:
+
+```text
+variant:{variantId}
+settings:{settingKey}
+price:{variantId}
+```
+
+Rules:
+
+- Resolve tenant context before cache key creation.
+- Include outlet/channel/user context where response depends on them.
+- Never use global cache keys for tenant-owned data.
+- Cache must not bypass tenant validation.
+
+---
+
+## API Error Behaviour
+
+If tenant context fails:
+
+| Case | Response |
 |---|---|
-| Tenant | All POS operations. |
-| Outlet | Sales, inventory, till, returns, exchanges. |
-| Till | Till session and cash movement. |
-| Till session | Sales completion, cash movements, reconciliation. |
-| Device/source id | Offline queue and sync traceability where used. |
+| Missing authentication | Unauthorized |
+| User belongs to another tenant | Forbidden |
+| Record belongs to another tenant | Not found or forbidden based on API policy |
+| Feature disabled for tenant | Feature not enabled |
+| Outlet does not belong to tenant | Validation error or forbidden |
 
-## E-Commerce Tenant Context
+Do not leak existence of another tenant's data.
 
-Storefront and checkout APIs must filter by tenant and channel availability.
-Product listing, carts, orders, addresses, payments, deliveries, and customer memberships must not cross tenant boundaries.
-
-## EF Core Enforcement
-
-EF Core implementation should use tenant-aware query predicates and/or global query filters for tenant-owned aggregates.
-Application services must still validate same-tenant relationships because not all constraints can be safely handled by query filters alone.
-
-Read: [../03-data/ef-core-implementation-notes.md](../03-data/ef-core-implementation-notes.md)
-
-## Error Behavior
-
-If tenant context is missing:
-
-```text
-TENANT_CONTEXT_REQUIRED
-```
-
-If tenant context is present but the actor/resource is outside scope:
-
-```text
-TENANT_ACCESS_DENIED
-```
-
-Do not leak cross-tenant resource existence in error messages.
+---
 
 ## Checklist
 
-- [ ] Does the endpoint resolve one tenant context?
-- [ ] Is tenant context server-controlled?
-- [ ] Does authenticated actor belong to the tenant?
-- [ ] Does every resource ID belong to the tenant?
-- [ ] Are joined entities checked for same-tenant consistency?
-- [ ] Is platform admin behavior separated from tenant staff behavior?
-- [ ] Are audit logs written under the correct tenant where applicable?
+- [ ] Tenant context is resolved before query.
+- [ ] Request body tenant id is not trusted for tenant users.
+- [ ] Platform Admin and tenant API boundaries are separated.
+- [ ] Same-tenant validation is applied.
+- [ ] Cache key includes tenant context if caching is used.
+- [ ] Error message does not leak cross-tenant data.

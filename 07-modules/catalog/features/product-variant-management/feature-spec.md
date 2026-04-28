@@ -4,166 +4,127 @@ folder: "07-modules/catalog/features/product-variant-management/"
 template_type: "feature-spec"
 status: "draft"
 owner: "product-engineering"
-last_reviewed: "2026-04-26"
-tags: [feature-spec, catalog, unified-commerce, e-pos, ecommerce, multi-tenant]
+last_reviewed: "2026-04-27"
+tags: [feature-spec, catalog, postgresql-cache, unified-commerce, e-pos, ecommerce, multi-tenant]
 ---
 # Product Variant Management Feature Specification
-
 ## 1. Purpose
-Define how **Product Variant Management** works inside the Catalog module of the Unified E-POS + E-Commerce platform.
-This feature must support shared POS and E-Commerce catalog use while preserving tenant isolation, configurable feature access, and uploaded schema rules.
+Manage sellable variants, SKUs, barcodes, names, and variant attribute values.
 
+This feature must follow tenant isolation, configurable feature access, Catalog schema rules, and backend PostgreSQL caching rules where applicable.
 ## 2. Related Documents
-Read these before implementation or AI IDE code generation:
 - [Product Scope](../../../../01-product/project-scope.md)
 - [System Overview](../../../../02-architecture/system-overview.md)
 - [Tenancy Model](../../../../02-architecture/tenancy-model.md)
+- [Role Permission Capability Model](../../../../02-architecture/role-permission-capability-model.md)
 - [Product Catalog Entities](../../../../03-data/entities/product-catalog-entities.md)
 - [API Overview](../../../../04-api/api-overview.md)
 - [Backend Overview](../../../../05-backend/backend-overview.md)
+- [Backend Caching Strategy](../../../../05-backend/caching-strategy.md)
 - [Frontend Overview](../../../../06-frontend/frontend-overview.md)
 - [Feature History](./feature-history.md)
-
 ## 3. Problem Statement
-- POS, stock, cart, sale, and order flows cannot operate correctly if sellable units are stored only at product level.
-- Incorrect SKU or barcode handling causes failed scan billing and stock mismatch.
-- Variant-level rules are required to support product options, limits, pricing, inventory, and transaction lines.
-
+POS scan and E-Commerce cart/order flows depend on variant-level records. SKU/barcode lookup must be fast.
 ## 4. Scope
-### 4.1 In Scope
-- [ ] Create and edit tenant-scoped product variants under a product.
-- [ ] Maintain SKU, optional barcode, variant name, status, weight, purchase limits, and variant signature.
-- [ ] Attach selected variant-defining attributes where applicable.
-- [ ] Support active, inactive, and archived variant statuses.
-### 4.2 Out of Scope
-- [ ] Inventory quantity posting.
-- [ ] Price-list item management.
-- [ ] Product image upload except variant image reference usage.
-- [ ] AI duplicate detection workflow.
-Scope rule: do not add unrelated modules, unapproved Phase 2 AI vision features, or behaviour that bypasses tenant/permission/feature checks.
-
+### In Scope
+- Document and implement only this Catalog feature behaviour.
+- Enforce tenant, permission, feature access, and schema rules.
+- Apply PostgreSQL cache rules only where the feature uses read caching.
+### Out of Scope
+- Unapproved Phase 2 AI vision features.
+- Cross-tenant/global catalog behaviour.
+- Unrelated modules or implementation code inside documentation.
 ## 5. Actors and Permissions
-- **Tenant Admin / Catalog Staff:** `catalog.variant.create, catalog.variant.update, catalog.variant.read` — Maintains sellable SKU/barcode units.
-- **Manager:** `catalog.variant.read/update where allowed` — Reviews SKU/barcode and sellability details.
-- **Cashier:** `catalog.variant.read` — Scans barcode or searches SKU/name during billing.
-- **E-Commerce Customer:** `catalog.variant.read-public` — Views online sellable variants only.
-Access rules:
+Required permissions:
+- `catalog.variant.manage`
+- `catalog.product.read-pos`
+- `catalog.product.read-public`
+
+Rules:
 - Permission family: `catalog.*`
-- Feature capability / flag: `catalog.product_variant_management`
-- Scope: tenant; outlet/channel only when required.
-- Backend authorization required: **Yes**
-- Frontend visibility is not authorization; backend checks are mandatory.
-
+- Tenant role permissions are configurable per customer/tenant.
+- Feature access is Platform Admin assigned and tenant-configured.
+- Backend authorization is mandatory; frontend visibility is not authorization.
 ## 6. Business Rules
-Shared rules:
-- Tenant-scoped catalog records must belong to the active tenant.
-- Platform admin identity must not mix with tenant staff identity.
-- Staff users are tenant-bound.
-- Default role permissions may exist, but role/feature access must be configurable per customer/tenant.
-- Pricing, stock, cart, sale, and order flows use `variant_id` where applicable.
-- Sensitive catalog changes must be audit-visible.
-Feature-specific rules:
-1. Every sellable product must have at least one active variant.
-2. SKU is required and unique per tenant.
-3. Barcode is optional but must be unique per tenant when present.
-4. Variant belongs to one product and must share the same tenant as that product.
-5. Variant signature must be unique per product when used.
-6. Pricing, stock, cart, sale lines, and order items must use variant_id.
+SKU is unique per tenant; barcode is unique per tenant when present; pricing, stock, cart, sale, and order lines use variant_id.
 
+Caching:
+- Yes. Cache variant detail and exact SKU/barcode lookup.
+- Invalidate variant, product detail, SKU/barcode lookup, search, and price cache after changes.
 ## 7. User Workflow
-### 7.1 Main Success Flow
-1. Authorized user opens a product and chooses variant management.
-2. User creates or edits SKU, barcode, name, status, limits, and attribute selections.
-3. System validates product ownership, SKU/barcode uniqueness, status, and selected attribute rules.
-4. User saves variant.
-5. System updates read/search availability for POS and E-Commerce usage based on product and variant status.
-### 7.2 Alternate / Error Flows
-| Case / Error | Expected Behaviour |
-|---|---|
-| Missing permission | UI may hide action; backend rejects request. |
-| Feature disabled | Show feature-not-enabled message. |
-| Tenant mismatch | Reject request and log where security-relevant. |
-| Duplicate value | Show validation error and request correction. |
-```text
-Actor -> Catalog action -> Tenant/permission validation -> Business validation -> Save/read result
-```
-
+1. User opens the feature from Catalog UI, POS, E-Commerce, or API.
+2. Frontend sends tenant-aware request.
+3. Backend validates JWT, tenant, permission, and feature access.
+4. Application service applies business rules.
+5. Repository reads/writes PostgreSQL.
+6. If cache is used, backend reads or invalidates tenant-safe cache.
+7. API returns DTO response, not EF Core entity.
 ## 8. Validation Rules
-Common validations: required fields; tenant ownership; backend permission check; backend feature access check; Application-layer workflow consistency.
-Feature-specific validations:
-- [ ] Product must belong to active tenant.
-- [ ] SKU is required and unique per tenant.
-- [ ] Barcode must be unique per tenant when not null.
-- [ ] Selected attribute value must belong to the selected attribute.
-- [ ] One attribute can appear only once per variant.
-- [ ] Inactive or archived variants must not be sold in new POS/cart/order lines.
-
+- [ ] Tenant context is required.
+- [ ] Same-tenant relationships are enforced.
+- [ ] Permission and feature access are checked in backend.
+- [ ] Feature-specific identifiers, codes, slugs, SKU, barcode, or references are validated where applicable.
+- [ ] Cache keys include `tenant_id` when cache is used.
+- [ ] Cache invalidation is defined for write operations.
 ## 9. Data Model Impact
-| Entity/Table | C | R | U | D | Notes |
-|---|---|---|---|---|---|
-| product_variants | Y | Y | Y | N | Sellable SKU/barcode unit. |
-| products | N | Y | N | N | Parent product and tenant ownership. |
-| variant_attribute_values | Y | Y | Y | Y | Selected attribute values per variant. |
-| product_attributes | N | Y | N | N | Allowed attribute definitions. |
-| attribute_values | N | Y | N | N | Allowed selectable values. |
-Data rules: enforce same-tenant relationships, do not expose EF Core entities directly, use `variant_id` where required, and keep platform admin identity separate from tenant users.
-Migration required: `No`, unless the uploaded schema changes.
+| Entity / Table | Touched? | Notes |
+|---|---:|---|
+| `product_variants` | Yes | Follow schema and tenant rules. |
+| `products` | Yes | Follow schema and tenant rules. |
+| `variant_attribute_values` | Yes | Follow schema and tenant rules. |
+| `attribute_values` | Yes | Follow schema and tenant rules. |
+| `price_list_items` | Yes | Follow schema and tenant rules. |
+| `inventory_balances` | Yes | Follow schema and tenant rules. |
 
+Rules:
+- Do not create business cache tables such as `product-variant-management_cache`.
+- Use only the technical PostgreSQL distributed cache table if the cache provider requires it.
+- Use `variant_id` where product, stock, cart, sale, or order flows require it.
+- Migration required: `No`, unless schema changes are separately approved.
 ## 10. API Impact
-| API Area | Endpoint / Action | Notes |
-|---|---|---|
-| Create | POST /api/v1/catalog/products/{productId}/variants | Create variant under product. |
-| Read | GET /api/v1/catalog/variants/{id} | Read variant details. |
-| Update | PUT/PATCH /api/v1/catalog/variants/{id} | Update variant fields. |
-| List/Search | GET /api/v1/catalog/variants | Search by SKU, barcode, product, status. |
-API rules: resolve tenant context safely, separate Platform Admin APIs from Tenant APIs, use JWT where required, enforce RBAC/feature access in backend, and use idempotency only for retried or sensitive writes.
+API actions must resolve tenant context before cache key creation.
 
+| API Concern | Rule |
+|---|---|
+| Auth | JWT/RBAC required where protected. |
+| Feature access | Backend checks before returning data. |
+| Cache | Cached responses must not bypass tenant or permission checks. |
+| Error | Use standard error contract. |
 ## 11. Backend Impact
-- **API / Presentation:** controller action, request model, response model, route.
-- **Application:** service method, DTO, validator, interface, workflow validation.
-- **Domain:** pure catalog entity rules where needed.
-- **Infrastructure:** EF Core repository, configuration, persistence, and unit of work.
-Rules: do not use CQRS; keep controllers thin; use Service Pattern and Repository Pattern.
-
+- API layer owns controller/request/response only.
+- Application owns workflow, validation, DTOs, and cache interface usage.
+- Domain stays pure and has no cache dependency.
+- Infrastructure owns EF Core repositories and PostgreSQL cache implementation.
+- Do not use CQRS; use Service Pattern and Repository Pattern.
 ## 12. Frontend Impact
-- `features/catalog/api/`: API calls and TanStack Query hooks.
-- `features/catalog/components/`: feature forms, tables, selectors, and review UI.
-- `features/catalog/hooks/`: feature workflow hooks.
-- `pages/`: admin/catalog page entry if needed.
-- `shells/`: POS shell impact only when cashier lookup/display is affected.
-- `state/`: Zustand only for local workflow state, not server state.
-- `core/offline/`: read/cache impact only when offline POS depends on this data.
-Rules: use TanStack Query for server state; backend remains final authority.
-
+- Use `features/catalog/api/` for API functions and TanStack Query hooks.
+- Use `features/catalog/components/` for feature UI.
+- Use Zustand only for local workflow state.
+- Backend remains final authority.
+- POS-related UI must remain fast, barcode-first, and touchscreen-friendly.
 ## 13. Offline / Sync Impact
-Read impact only. Offline POS depends on cached active variants for scan/search and billing; variant edits are not cashier-side offline actions.
 | Item | Rule |
 |---|---|
-| Offline action allowed? | Feature-specific; cashier writes must not bypass backend validation. |
-| Queue required? | Only if creating POS offline transaction data. |
-| Sync order important? | Yes where sales, pricing snapshot, or stock-facing data is involved. |
-| Idempotency key required? | Yes for retried writes or synced transaction actions. |
-| Conflict possible? | Yes where cached catalog data differs from server state. |
-| Audit required? | Required for sensitive changes and conflict decisions. |
-
+| Offline impact | Read support only unless POS offline flow exists. |
+| Queue required | No for normal catalog management. |
+| Conflict | Backend validates synced POS data again. |
+| Cache relation | Offline local cache and backend PostgreSQL cache are different concerns. |
 ## 14. Audit and Reporting Impact
-Audit needs:
-- SKU or barcode changes.
-- Variant activation, inactivation, or archive.
-- Attribute selection changes that affect sellable identity.
-Reporting impact is usually indirect through transaction lines, pricing snapshots, inventory visibility, or offline sync reports.
-
+| Area | Required? | Notes |
+|---|---:|---|
+| Audit log | Yes | Required for create/update/archive or sensitive catalog changes. |
+| Reporting | Feature-specific | Only where visibility, pricing, or sales behaviour is affected. |
+| Cache trace | Optional | Useful for debugging invalidation. |
 ## 15. Acceptance Checklist
-- [ ] Purpose, scope, and out-of-scope are clear.
-- [ ] Related documents are linked.
-- [ ] Actor permissions and feature access are defined.
-- [ ] Tenant isolation impact is documented.
-- [ ] Data model, API, backend, and frontend impacts are documented.
-- [ ] Offline/sync and audit/reporting impacts are documented.
-- [ ] Validation rules are testable.
-- [ ] No unrelated modules or Phase 2 features are included.
-
+- [ ] Related docs are linked.
+- [ ] Tenant isolation is documented.
+- [ ] Permission and feature access rules are documented.
+- [ ] Data/API/backend/frontend impact is clear.
+- [ ] Cache key includes tenant context if caching is used.
+- [ ] Cache invalidation is defined where writes affect cached data.
+- [ ] No business cache table is introduced.
+- [ ] No unrelated module is added.
 ## 16. Open Questions
 | Question | Owner | Needed Before |
 |---|---|---|
-|  |  |  |
+| Does this feature require outlet/channel-specific cache key? | Backend | Implementation |

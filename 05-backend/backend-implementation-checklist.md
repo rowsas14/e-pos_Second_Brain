@@ -1,147 +1,142 @@
 ---
-project: Unified E-POS + E-Commerce
-folder: 05-backend
-stack: .NET Web API, Clean Architecture, PostgreSQL, EF Core
-status: draft
-source: Uploaded BRD, schema design, backend architecture, frontend architecture
-last_reviewed: 2026-04-26
+title: "Backend Implementation Checklist"
+folder: "05-backend/"
+document_type: "backend-checklist"
+status: "active"
+owner: "backend-team"
+last_reviewed: "2026-04-27"
+tags:
+  - backend
+  - checklist
+  - implementation
+  - clean-architecture
+  - caching
 ---
-title: Backend Implementation Checklist
-tags: [backend, checklist, implementation, quality]
 
 # Backend Implementation Checklist
 
 ## Purpose
 
-Use this checklist before backend implementation, review, or pull request.
+Use this checklist before marking any backend feature implementation as complete.
 
-Read with [backend-overview.md](backend-overview.md), [validation-rules.md](validation-rules.md), and [feature-access-handling.md](feature-access-handling.md).
+This checklist applies to .NET Web API, Clean Architecture, Service Pattern, Repository Pattern, PostgreSQL, and EF Core.
 
-## Architecture
+---
 
-- [ ] No CQRS folders, commands, queries, or handlers were introduced.
+## Related Documents
+
+| Document | Why to Read |
+|---|---|
+| [Backend Overview](./backend-overview.md) | Understand backend purpose. |
+| [Clean Architecture Rules](./clean-architecture-rules.md) | Follow layer rules. |
+| [Backend Folder Structure](./backend-folder-structure.md) | Place files correctly. |
+| [Caching Strategy](./caching-strategy.md) | Read when feature uses cache. |
+| [Validation Rules](./validation-rules.md) | Apply validation correctly. |
+| [Exception Handling](./exception-handling.md) | Return safe errors. |
+| [DTO Handling](./dto-handling.md) | Avoid exposing entities. |
+| [Mapping Rules](./mapping-rules.md) | Map safely. |
+
+---
+
+## Architecture Checklist
+
+- [ ] No CQRS pattern is used.
 - [ ] Controller is thin.
-- [ ] Workflow is in Application service.
-- [ ] Domain rules are in Domain entities/services.
-- [ ] EF Core access is only in Infrastructure.
-- [ ] Repository interface is in Application.
-- [ ] Repository implementation is in Infrastructure.
-- [ ] External provider code is behind an interface.
-- [ ] Unit of Work is used for multi-table workflows.
+- [ ] Application service owns the workflow.
+- [ ] Domain entities hold domain rules where needed.
+- [ ] Infrastructure owns EF Core, repositories, cache, and external integrations.
+- [ ] Interfaces are used for services, repositories, and infrastructure contracts.
+- [ ] Unit of Work is used where a transaction spans multiple writes.
 
-## Tenant Isolation
+---
 
-- [ ] Tenant context is resolved from trusted source.
-- [ ] Tenant-scoped queries filter by tenant.
-- [ ] Referenced records are checked against same tenant.
-- [ ] Request body `tenantId` does not override authenticated context.
-- [ ] Platform admin and tenant staff flows are separated.
-- [ ] Customer identity is tenant-specific.
-- [ ] Staff user is tenant-bound.
+## Tenant and Access Checklist
 
-## Authorization
+- [ ] Tenant context is resolved safely.
+- [ ] Tenant-scoped records are filtered by tenant.
+- [ ] Staff user belongs to the active tenant.
+- [ ] Platform Admin and tenant users are not mixed.
+- [ ] Customer records remain tenant-specific.
+- [ ] RBAC permission is checked.
+- [ ] Feature access is checked.
+- [ ] Tenant-specific role/permission configuration is respected.
 
-- [ ] JWT authentication is enforced.
-- [ ] Role permission check is implemented.
-- [ ] Feature access check is implemented.
-- [ ] Tenant-side feature flag/config is checked.
-- [ ] Default role names are not hard-coded as final access.
-- [ ] Outlet/channel/user scope is checked where relevant.
-- [ ] Sensitive authorization failures are logged/audited.
+---
 
-## DTO and Mapping
+## Data and EF Core Checklist
 
-- [ ] API request model is separate from EF Core entity.
-- [ ] API response model is separate from EF Core entity.
-- [ ] Application DTO is used where useful.
-- [ ] Mapping is explicit and readable.
-- [ ] Domain entity is not exposed directly.
-- [ ] Create/update/delete/read/list/search shapes are separated where useful.
+- [ ] Entity relationships match the schema docs.
+- [ ] Same-tenant relationships are validated.
+- [ ] `variant_id` is used where product/stock/sale/order flows require it.
+- [ ] Inventory writes use stock movements as the ledger.
+- [ ] Inventory balances are treated as projection data.
+- [ ] Returns and exchanges are separate documents.
+- [ ] EF Core entities are not returned directly from APIs.
+- [ ] Migrations are added only when schema changes are required.
 
-## Validation
+---
+
+## API Checklist
+
+- [ ] Endpoint follows API naming rules.
+- [ ] API versioning follows `endpoint-design.md`.
+- [ ] Request model is separate from Application DTO where needed.
+- [ ] Response model does not expose EF entity directly.
+- [ ] Error responses follow the error contract.
+- [ ] Idempotency is handled for payments, offline sync, imports, returns, and exchanges where needed.
+- [ ] Pagination/filtering/sorting rules are followed for list APIs.
+
+---
+
+## Validation Checklist
 
 - [ ] Required fields are validated.
 - [ ] Tenant ownership is validated.
 - [ ] Permission and feature access are validated.
-- [ ] State transitions are validated.
-- [ ] Cross-entity rules are validated.
-- [ ] Validation errors use standard error contract.
-- [ ] Business rule exceptions are safe and meaningful.
+- [ ] Business workflow rules are validated.
+- [ ] Payment allocation does not exceed captured amount.
+- [ ] Stock movement quantity rules are respected.
+- [ ] Return/exchange source documents are valid.
+- [ ] Offline sync payloads are safe to replay where applicable.
 
-## EF Core
+---
 
-- [ ] Entity configuration exists.
-- [ ] Primary keys match schema.
-- [ ] Foreign keys are configured.
-- [ ] Unique constraints are configured.
-- [ ] Tenant-scoped indexes are configured.
-- [ ] Decimal precision is configured.
-- [ ] JSONB fields are configured where needed.
-- [ ] Migration does not break tenant isolation.
-- [ ] Reference seed data is controlled.
+## Caching Checklist
 
-## Inventory
+Use this section only when the feature uses backend caching.
 
-- [ ] Stock changes create `stock_movements`.
-- [ ] Stock movement quantity is positive.
-- [ ] Movement type determines direction.
-- [ ] `inventory_balances` is projection data.
-- [ ] Variant ID is used for stock.
-- [ ] Sale/order/return/exchange stock effects are auditable.
+- [ ] Read [Caching Strategy](./caching-strategy.md).
+- [ ] Cache key includes tenant id for tenant-scoped data.
+- [ ] Cache key includes outlet/channel/user context where needed.
+- [ ] Cache access does not bypass authorization.
+- [ ] Feature access is checked before protected cached data is returned.
+- [ ] Cache invalidation is defined after write operations.
+- [ ] TTL is safe for checkout and access decisions.
+- [ ] Final stock movement decisions do not rely on stale cache.
+- [ ] Payment capture state is not cached carelessly.
+- [ ] Offline sync processing does not rely on cache.
+- [ ] Application still works correctly if cache is unavailable.
 
-## POS Sale
+---
 
-- [ ] Till session is open.
-- [ ] Outlet belongs to tenant.
-- [ ] Cashier has access.
-- [ ] Sale lines use active variants.
-- [ ] Pricing/tax snapshot is frozen.
-- [ ] Payment allocation is valid.
-- [ ] Stock movement is created.
-- [ ] Receipt payload is created.
+## Audit Checklist
 
-## Payments
+- [ ] Sensitive actions write audit records.
+- [ ] Discount approval/override is audit-visible.
+- [ ] Refund is audit-visible.
+- [ ] Stock adjustment is audit-visible.
+- [ ] Offline sync conflict resolution is audit-visible.
+- [ ] Feature configuration change is audit-visible.
+- [ ] AI onboarding correction/deduplication is audit-visible where applicable.
 
-- [ ] Payment direction is valid.
-- [ ] Payment purpose is valid.
-- [ ] Captured amount is not over-allocated.
-- [ ] Allocation matches sale/order/refund/exchange workflow.
-- [ ] Refund payout uses outbound payment row.
-- [ ] Idempotency key is enforced.
-- [ ] Provider transaction is logged safely.
+---
 
-## Returns and Exchanges
+## Final Checklist
 
-- [ ] Return has exactly one source: sale or order.
-- [ ] Return lines reference valid source lines/items.
-- [ ] Return quantity does not exceed eligible amount.
-- [ ] Restock action is valid.
-- [ ] Exchange originates from one return.
-- [ ] Difference direction matches payment/refund allocation.
-- [ ] Return/exchange is not modeled as negative sale.
-
-## Offline Sync
-
-- [ ] Batch has idempotency support.
-- [ ] Transaction order is preserved.
-- [ ] Duplicate offline transaction is safely handled.
-- [ ] Transaction apply is atomic.
-- [ ] Conflicts are detected.
-- [ ] Critical conflicts are flagged for manager review.
-- [ ] Sync result is returned per transaction.
-- [ ] Sync events are audited.
-
-## Tests
-
-- [ ] Application service tests cover validation.
-- [ ] Domain tests cover core rules.
-- [ ] Repository tests cover tenant filtering.
-- [ ] Integration tests cover transaction workflows.
-- [ ] Auth tests cover permission and feature access.
-- [ ] Offline sync tests cover idempotency and conflicts.
-
-## Related Files
-
-- [validation-rules.md](validation-rules.md)
-- [dto-handling.md](dto-handling.md)
-- [mapping-rules.md](mapping-rules.md)
+- [ ] Feature spec was followed.
+- [ ] Feature history was checked.
+- [ ] Related entity docs were checked.
+- [ ] Backend docs were followed.
+- [ ] Tests or verification steps cover critical rules.
+- [ ] No unrelated module was changed.
+- [ ] Documentation history is updated if behavior changed.

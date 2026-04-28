@@ -1,179 +1,193 @@
 ---
-title: API Client and TanStack Query Rules
-owner: Frontend Team
-status: draft
-last_reviewed: 2026-04-26
+title: "API Client and TanStack Query Rules"
+folder: "06-frontend/"
+document_type: "frontend-guide"
+status: "active"
+owner: "frontend-team"
+last_reviewed: "2026-04-27"
 tags:
   - frontend
   - api-client
   - tanstack-query
-  - server-state
+  - caching
+  - tenant-context
 ---
 
 # API Client and TanStack Query Rules
 
 ## Purpose
 
-This file defines how the frontend calls the .NET Web API and manages server state using TanStack Query.
-Use this before creating feature API files, query keys, mutations, invalidation logic, or error handling.
+This file defines how frontend API calls and TanStack Query server-state caching must work.
 
-## Read before this
+TanStack Query is the frontend cache for server-owned data. Zustand must not be used as a replacement for TanStack Query.
 
-- [../04-api/api-overview.md](../04-api/api-overview.md)
-- [../04-api/request-response-standard.md](../04-api/request-response-standard.md)
-- [../04-api/tenant-context-api-rules.md](../04-api/tenant-context-api-rules.md)
+---
 
-## Read after this
+## Related Documents
 
-- [state-management-rules.md](state-management-rules.md)
-- [form-validation-rules.md](form-validation-rules.md)
+| Document | Why to Read |
+|---|---|
+| [Frontend Overview](./frontend-overview.md) | Understand frontend boundaries. |
+| [Frontend Caching Rules](./frontend-caching-rules.md) | Understand cache responsibilities. |
+| [State Management Rules](./state-management-rules.md) | Understand Zustand boundaries. |
+| [Tenant Context API Rules](../04-api/tenant-context-api-rules.md) | Understand tenant-safe requests. |
+| [Feature Access API Rules](../04-api/feature-access-api-rules.md) | Understand feature access checks. |
 
-## Source folder placement
+---
+
+## API File Placement
+
+Feature APIs should live inside feature folders.
 
 ```text
-core/api/
+src/features/[feature]/api/
+├── [feature]Api.ts
+├── [feature]Queries.ts
+└── [feature]Keys.ts
+```
+
+Core HTTP client belongs in:
+
+```text
+src/core/api/
 ├── http.ts
 ├── endpoints.ts
 └── queryClient.ts
-
-features/<feature>/api/
-├── <feature>Api.ts
-├── <feature>Queries.ts
-└── <feature>Keys.ts
 ```
 
-## API client rules
+---
 
-`core/api/http.ts` should be the single HTTP client wrapper for backend calls.
-It should handle:
+## Server State Rule
 
-- base API URL;
-- JWT access token attachment;
-- request correlation or idempotency header where required;
-- safe parsing of API errors;
-- tenant context header or route context according to API rules;
-- network failure handling for UI feedback.
-
-Do not create multiple unrelated HTTP clients inside features.
-
-## Endpoint constants
-
-`core/api/endpoints.ts` should centralize endpoint paths or route builders.
-Feature files may use route builders to avoid string duplication.
-
-Example pattern:
-
-```ts
-export const endpoints = {
-  products: {
-    list: "/api/v1/products",
-    byId: (id: string) => `/api/v1/products/${id}`,
-  },
-};
-```
-
-API versioning rules belong to backend API documentation, but frontend route strings must follow the active API version defined there.
-
-## TanStack Query responsibility
-
-Use TanStack Query for server state:
-
-- products and variants;
-- prices returned by API;
-- customers;
-- inventory balances;
-- orders;
-- sales lookup;
-- receipts;
-- reports;
-- tenant settings;
-- feature flags;
-- payment status;
-- return and exchange records.
-
-Do not store these collections as long-lived Zustand state.
-
-## Query key rules
-
-Query keys must include tenant-sensitive scope where required.
-
-Example shape:
-
-```ts
-export const productKeys = {
-  all: ["products"] as const,
-  list: (filters: ProductFilters) => ["products", "list", filters] as const,
-  detail: (id: string) => ["products", "detail", id] as const,
-};
-```
-
-When outlet or channel affects data, include that scope in the key.
+Use TanStack Query for backend-owned data.
 
 Examples:
 
-- outlet inventory balance;
-- POS price list;
-- online availability;
-- till session current state.
+| Data | Use TanStack Query? |
+|---|---:|
+| Product list/detail | Yes |
+| Barcode/SKU lookup | Yes |
+| Category/brand list | Yes |
+| Price lookup | Yes |
+| Tenant settings/theme | Yes |
+| Feature flags | Yes |
+| Role/permission visibility data | Yes |
+| Customer search | Yes |
+| Cart local workflow | No, use Zustand |
+| Offline sales queue | No, use offline store/IndexedDB |
 
-## Mutation rules
+---
 
-Use mutations for commands that change backend state:
+## Query Key Rule
 
-| Mutation | Required behavior |
+Query keys must include scope that changes the result.
+
+Good examples:
+
+```text
+["tenant", tenantId, "catalog", "products", filters]
+["tenant", tenantId, "catalog", "variant", variantId]
+["tenant", tenantId, "pricing", variantId, outletId, channel]
+["tenant", tenantId, "feature-flags", userId]
+```
+
+Bad examples:
+
+```text
+["products"]
+["prices"]
+["permissions"]
+```
+
+---
+
+## Mutation Rule
+
+Every mutation must decide what to invalidate.
+
+Examples:
+
+| Mutation | Invalidate |
 |---|---|
-| Create/update product | invalidate product list/detail and related price/image data. |
-| Add stock movement | invalidate inventory balance and stock movement history. |
-| Complete sale | invalidate sale, inventory, receipt, payment, report summaries. |
-| Capture payment | invalidate payment status and related sale/order allocation. |
-| Process return/exchange | invalidate original transaction, return/exchange, inventory, payment/refund data. |
-| Sync offline queue | invalidate POS sale, inventory, receipts, reports, offline queue result. |
+| Product create/update | product detail, product list, catalog search, POS lookup |
+| Variant update | variant detail, barcode/SKU lookup, product detail |
+| Price update | price lookup and cart pricing |
+| Category update | category tree/list and catalog filters |
+| Theme update | tenant theme query |
+| Feature flag update | feature access query |
 
-## Idempotency-sensitive actions
+Do not leave stale UI after write operations.
 
-For actions that may be retried, include an idempotency key when the API contract requires it.
+---
 
-Relevant flows:
+## Error Handling Rule
 
-- payment capture;
-- order placement;
-- sale completion;
-- offline sync submission;
-- product import confirmation;
-- return/refund processing;
-- exchange difference payment.
+API errors must use backend error contract.
 
-## Tenant context handling
+Frontend should handle:
 
-The frontend must not trust user input for tenant selection on tenant-scoped APIs.
-Use authenticated session context and API rules.
+- unauthorized,
+- forbidden,
+- feature not enabled,
+- validation error,
+- conflict,
+- offline/network error.
 
-For Platform Admin screens, clearly separate platform-level API calls from tenant-level calls.
+Do not expose raw technical errors to cashiers or customers.
 
-## Error handling
+---
 
-API errors should be normalized into UI-safe messages.
+## Tenant Context Rule
 
-| Error type | UI behavior |
-|---|---|
-| validation error | show field-level or form-level messages. |
-| unauthorized | redirect to login/session recovery. |
-| forbidden | show access denied or hide restricted action. |
-| feature disabled | show feature unavailable message. |
-| conflict | show conflict message and next action. |
-| offline/network error | show offline banner and retry/queue options if valid. |
+Frontend must not invent tenant context.
 
+Tenant context should come from:
 
-## Do not
+- authenticated session,
+- selected outlet/session,
+- configured storefront context,
+- backend response where appropriate.
 
-- Do not call `fetch` or `axios` directly inside components.
-- Do not duplicate API response parsing in every feature.
-- Do not put server collections in Zustand.
-- Do not fake successful payment or stock update before backend confirmation.
-- Do not use optimistic updates for audit-sensitive financial workflows unless explicitly designed and reversible.
+Frontend query keys may include tenant id only after tenant context is safely known.
 
-## Related files
+---
 
-- [state-management-rules.md](state-management-rules.md)
-- [../04-api/idempotency-rules.md](../04-api/idempotency-rules.md)
-- [../04-api/error-contract.md](../04-api/error-contract.md)
+## Feature Access Rule
+
+Frontend can hide unavailable UI actions after reading feature access data.
+
+But:
+
+```text
+Frontend hiding is not authorization.
+Backend authorization remains final authority.
+```
+
+---
+
+## POS Query Rules
+
+POS queries must support speed.
+
+Use TanStack Query for online reads:
+
+- barcode lookup,
+- product search,
+- price lookup,
+- tax/config lookup.
+
+Use offline layer for disconnected operation.
+
+Do not use normal query cache as the offline transaction queue.
+
+---
+
+## Checklist
+
+- [ ] API call is in `features/[feature]/api/`.
+- [ ] Query key includes tenant context where needed.
+- [ ] Query key includes outlet/channel/user context where result depends on it.
+- [ ] Mutation invalidates affected queries.
+- [ ] Server state is not stored in Zustand.
+- [ ] Errors follow backend error contract.
+- [ ] Feature access UI does not replace backend authorization.

@@ -1,178 +1,255 @@
 ---
-project: Unified E-POS + E-Commerce
-folder: 05-backend
-stack: .NET Web API, Clean Architecture, PostgreSQL, EF Core
-status: draft
-source: Uploaded BRD, schema design, backend architecture, frontend architecture
-last_reviewed: 2026-04-26
+title: "Backend Folder Structure"
+folder: "05-backend/"
+document_type: "backend-guide"
+status: "active"
+owner: "backend-team"
+last_reviewed: "2026-04-27"
+tags:
+  - backend
+  - folder-structure
+  - clean-architecture
+  - dotnet
+  - caching
 ---
-title: Backend Folder Structure
-tags: [backend, folder-structure, clean-architecture, dotnet]
 
 # Backend Folder Structure
 
 ## Purpose
 
-This file defines the recommended backend folder structure.
+This file defines the recommended backend folder structure for the Unified E-POS + E-Commerce backend.
 
-It follows the uploaded backend architecture: feature-based API grouping, Application services, Domain entities, Infrastructure repositories, EF Core persistence, external services, and Unit of Work.
+The backend uses .NET Web API with Clean Architecture, Service Pattern, Repository Pattern, PostgreSQL, and EF Core. CQRS is not used.
 
-## Solution Layout
+---
+
+## Related Documents
+
+| Document | Why to Read |
+|---|---|
+| [Backend Overview](./backend-overview.md) | Understand backend boundaries. |
+| [Clean Architecture Rules](./clean-architecture-rules.md) | Understand layer responsibilities. |
+| [Caching Strategy](./caching-strategy.md) | Understand PostgreSQL caching placement. |
+| [DTO Handling](./dto-handling.md) | Understand request/DTO/response placement. |
+| [Mapping Rules](./mapping-rules.md) | Understand mapping boundaries. |
+
+---
+
+## Recommended Structure
 
 ```text
-src/
-├── UnifiedCommerce.API/
-├── UnifiedCommerce.Application/
-├── UnifiedCommerce.Domain/
-└── UnifiedCommerce.Infrastructure/
+POSSystem/
+├── POS.API/
+├── POS.Application/
+├── POS.Domain/
+└── POS.Infrastructure/
 ```
 
-## API Project
+---
+
+## API / Presentation Layer
 
 ```text
-UnifiedCommerce.API/
+POS.API/
 ├── Modules/
 │   ├── Auth/
-│   ├── Tenants/
-│   ├── Outlets/
+│   │   ├── Controllers/
+│   │   ├── Requests/
+│   │   └── Responses/
 │   ├── Products/
-│   ├── Inventory/
+│   │   ├── Controllers/
+│   │   ├── Requests/
+│   │   └── Responses/
 │   ├── Sales/
-│   ├── Ecommerce/
+│   ├── Orders/
 │   ├── Payments/
-│   ├── Returns/
-│   ├── Exchanges/
 │   ├── Customers/
-│   └── Reports/
+│   ├── Inventory/
+│   ├── ReturnsExchanges/
+│   └── TenantConfiguration/
 ├── Middlewares/
-└── Program.cs
+├── Filters/
+└── Extensions/
 ```
 
-Each API module uses this shape:
+API layer responsibilities:
+
+- Define controllers.
+- Define API request models.
+- Define API response models.
+- Register dependencies.
+- Run middleware and filters.
+- Keep controllers thin.
+
+API layer must not:
+
+- contain business workflow logic,
+- contain EF Core queries,
+- contain cache business rules,
+- expose EF Core entities directly.
+
+---
+
+## Application Layer
 
 ```text
-Modules/Products/
-├── Controllers/ProductsController.cs
-├── Requests/CreateProductRequest.cs
-└── Responses/ProductResponse.cs
-```
-
-Controller rule:
-
-```text
-Request -> Application Service -> Response
-```
-
-## Application Project
-
-```text
-UnifiedCommerce.Application/
+POS.Application/
 ├── Modules/
 │   ├── Products/
 │   │   ├── ProductService.cs
 │   │   ├── ProductDto.cs
 │   │   ├── ProductValidator.cs
 │   │   └── Interfaces/
-│   │       ├── IProductService.cs
-│   │       └── IProductRepository.cs
-│   ├── Inventory/
+│   │       └── IProductService.cs
 │   ├── Sales/
-│   ├── Ecommerce/
+│   ├── Orders/
 │   ├── Payments/
-│   ├── Returns/
-│   ├── Exchanges/
 │   ├── Customers/
-│   ├── OfflineSync/
-│   └── FeatureAccess/
-├── Common/
-│   ├── Interfaces/
-│   ├── Exceptions/
-│   │   └── Validation/
-└── DependencyInjection.cs
-```
-
-Do not create CQRS command/query handler folders.
-
-## Domain Project
-
-```text
-UnifiedCommerce.Domain/
-├── Modules/
-│   ├── PlatformAdministration/
-│   ├── Tenancy/
-│   ├── IdentityAccess/
-│   ├── Catalog/
 │   ├── Inventory/
-│   ├── Sales/
-│   ├── Ecommerce/
-│   ├── Payments/
 │   ├── ReturnsExchanges/
-│   └── Configuration/
+│   └── TenantConfiguration/
 └── Common/
-    ├── BaseEntity.cs
-    ├── AuditableEntity.cs
-    └── DomainException.cs
+    ├── Interfaces/
+    │   ├── Persistence/
+    │   ├── Caching/
+    │   │   ├── ICacheService.cs
+    │   │   ├── ICacheKeyService.cs
+    │   │   └── ICacheInvalidationService.cs
+    │   └── Services/
+    └── Responses/
+        └── ApiResponse.cs
 ```
 
-Domain entities should use schema names such as `Product`, `ProductVariant`, `StockMovement`, `Sale`, `Payment`, `Return`, and `Exchange`.
+Application layer responsibilities:
 
-## Infrastructure Project
+- Orchestrate business workflows.
+- Validate application-level use cases.
+- Use service and repository interfaces.
+- Use cache abstractions when needed.
+- Map between DTOs and domain/application models.
+- Coordinate Unit of Work transactions.
+
+Application layer must not:
+
+- depend on EF Core implementation details,
+- call external providers directly,
+- contain controller-specific request models,
+- depend on PostgreSQL cache implementation.
+
+---
+
+## Domain Layer
 
 ```text
-UnifiedCommerce.Infrastructure/
+POS.Domain/
+├── Modules/
+│   ├── Products/
+│   ├── Sales/
+│   ├── Orders/
+│   ├── Payments/
+│   ├── Customers/
+│   ├── Inventory/
+│   └── ReturnsExchanges/
+└── Common/
+    └── BaseEntity.cs
+```
+
+Domain layer responsibilities:
+
+- Hold entities.
+- Hold core domain rules.
+- Protect invariants.
+- Avoid infrastructure dependencies.
+
+Domain layer must not:
+
+- reference EF Core,
+- reference cache services,
+- reference API request/response models,
+- call external services.
+
+---
+
+## Infrastructure Layer
+
+```text
+POS.Infrastructure/
 ├── Persistence/
 │   ├── AppDbContext.cs
 │   ├── Configurations/
-│   ├── Migrations/
-│   └── Seed/
+│   └── Migrations/
 ├── Repositories/
+│   ├── Products/
+│   ├── Sales/
+│   ├── Orders/
+│   ├── Payments/
+│   ├── Customers/
+│   └── Inventory/
+├── Caching/
+│   ├── PostgresCacheService.cs
+│   ├── CacheKeyService.cs
+│   ├── CacheInvalidationService.cs
+│   ├── CacheSerializer.cs
+│   └── CacheOptions.cs
 ├── Services/
-├── UnitOfWork/EfUnitOfWork.cs
-└── DependencyInjection.cs
+│   ├── PaymentGateway/
+│   ├── SmsWhatsApp/
+│   ├── AiOnboarding/
+│   └── Storage/
+└── UnitOfWork/
 ```
 
-## Key Rules
+Infrastructure responsibilities:
+
+- EF Core DbContext and configurations.
+- Repository implementations.
+- PostgreSQL persistence.
+- PostgreSQL distributed cache implementation.
+- External integrations.
+- Unit of Work implementation.
+
+---
+
+## Feature Module Rule
+
+Each business module should be grouped consistently across layers.
+
+Example:
+
+```text
+ProductsController       → API
+ProductService           → Application
+IProductService          → Application
+ProductValidator         → Application
+Product                  → Domain
+IProductRepository       → Application/Common/Interfaces/Persistence
+ProductRepository        → Infrastructure/Repositories/Products
+ProductConfiguration     → Infrastructure/Persistence/Configurations
+```
+
+---
+
+## Caching Placement Rule
 
 | Concern | Location |
 |---|---|
-| Controllers | API |
-| Requests/responses | API |
-| Services/DTOs/validators | Application |
-| Repository interfaces | Application |
-| Entities/domain rules | Domain |
-| EF Core/repositories/providers | Infrastructure |
+| Cache interface | `POS.Application/Common/Interfaces/Caching/` |
+| Cache key rules | Application interface + Infrastructure implementation |
+| PostgreSQL cache implementation | `POS.Infrastructure/Caching/` |
+| Cache dependency registration | `POS.API/Extensions/` |
+| Cache table migration | `POS.Infrastructure/Persistence/Migrations/` |
 
-## Repository Rule
+Do not put cache logic in controllers or Domain.
 
-```text
-Application:    IProductRepository
-Infrastructure: ProductRepository
-```
+---
 
-## EF Core Rule
+## Checklist
 
-Use one configuration class per entity.
-
-```text
-ProductConfiguration.cs
-SaleConfiguration.cs
-PaymentConfiguration.cs
-StockMovementConfiguration.cs
-```
-
-## Offline Sync Placement
-
-```text
-Application/Modules/OfflineSync/
-├── OfflineSyncService.cs
-├── OfflineSyncDto.cs
-├── OfflineSyncValidator.cs
-└── Interfaces/
-```
-
-## Related Files
-
-- [clean-architecture-rules.md](clean-architecture-rules.md)
-- [naming-conventions.md](naming-conventions.md)
-- [dto-handling.md](dto-handling.md)
-- [../03-data/ef-core-implementation-notes.md](../03-data/ef-core-implementation-notes.md)
+- [ ] Controller is thin.
+- [ ] Application service owns workflow.
+- [ ] Domain owns core rules.
+- [ ] Infrastructure owns DB/cache/external systems.
+- [ ] DTOs are not EF Core entities.
+- [ ] Repository pattern is used.
+- [ ] CQRS is not introduced.
+- [ ] Cache uses Application abstraction and Infrastructure implementation.

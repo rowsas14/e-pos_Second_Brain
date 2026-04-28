@@ -32,7 +32,7 @@ The architecture solves this by using shared core data while keeping POS and E-C
 | Identity and Access | Tenant-bound staff, tenant/outlet roles, permissions, JWT-based access. |
 | Catalog | Shared product, category, brand, supplier, variant, image, and attribute model. |
 | Inventory | Outlet-wise balances, stock ledger, reservations, transfers, and stocktakes. |
-| POS | Till sessions, scan billing, payments, receipts, returns, exchanges, offline mode. |
+| POS | Till sessions, scan billing, payments, receipts, returns, exchanges, hold/recall, offline mode. |
 | E-Commerce | Product listing, cart, checkout, orders, addresses, fulfillment readiness. |
 | Payments | Sale/order collection, refunds, exchange differences, payment allocations. |
 | Reporting and Audit | Sales, stock, payment, return, offline sync, import, and sensitive-action visibility. |
@@ -88,7 +88,8 @@ Do not price, stock, sell, reserve, return, or exchange directly against only th
 3. POS resolves variant, price, tax, stock, and cart line.
 4. Cashier takes payment using cash, card, QR, wallet, or split payment.
 5. System creates sale, sale lines, payment allocations, stock movements, and receipt.
-6. If offline, local queue stores transaction and syncs later.
+6. Support for parking (hold) and retrieving (recall) in-progress sales without blocking the queue.
+7. If offline, local queue stores transaction and syncs later.
 
 Related flows:
 

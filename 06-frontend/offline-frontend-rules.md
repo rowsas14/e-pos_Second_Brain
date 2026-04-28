@@ -1,178 +1,148 @@
 ---
-title: Offline Frontend Rules
-owner: Frontend Team
-status: draft
-last_reviewed: 2026-04-26
+title: "Offline Frontend Rules"
+folder: "06-frontend/"
+document_type: "frontend-guide"
+status: "active"
+owner: "frontend-team"
+last_reviewed: "2026-04-27"
 tags:
   - frontend
   - offline-first
+  - indexeddb
   - pos
   - sync
+  - caching
 ---
 
 # Offline Frontend Rules
 
 ## Purpose
 
-This file defines frontend behavior for offline-first POS operation.
-It focuses on cashier experience, queue visibility, disabled network-dependent actions, and sync status display.
+This file defines how the frontend supports offline-first POS behaviour.
 
-## Read before this
+Offline frontend data is not the same as backend PostgreSQL cache. Offline POS data must be stored locally and synced safely when connectivity returns.
 
-- [pos-ui-rules.md](pos-ui-rules.md)
-- [state-management-rules.md](state-management-rules.md)
-- [../05-backend/offline-sync-backend-rules.md](../05-backend/offline-sync-backend-rules.md)
+---
 
-## Read after this
+## Related Documents
 
-- [scanner-printer-integration.md](scanner-printer-integration.md)
-- [api-client-and-query-rules.md](api-client-and-query-rules.md)
+| Document | Why to Read |
+|---|---|
+| [Frontend Caching Rules](./frontend-caching-rules.md) | Understand frontend cache boundaries. |
+| [State Management Rules](./state-management-rules.md) | Understand Zustand boundaries. |
+| [POS UI Rules](./pos-ui-rules.md) | Understand cashier UI expectations. |
+| [Offline Sync Backend Rules](../05-backend/offline-sync-backend-rules.md) | Understand backend sync expectations. |
+| [Offline Sync Data Model](../03-data/offline-sync-data-model.md) | Understand sync data rules. |
 
-## Source architecture folders
+---
 
-Offline-related frontend code belongs in:
+## Offline Storage Placement
 
 ```text
-core/offline/
+src/core/offline/
 ├── syncQueue.ts
-└── connectivityMonitor.ts
-
-state/
-└── offline.store.ts
+├── connectivityMonitor.ts
+├── offlineCatalogStore.ts
+├── offlinePriceStore.ts
+├── offlineTransactionStore.ts
+└── offlineSyncStatus.ts
 ```
 
-## Frontend offline responsibility
+Use IndexedDB or an IndexedDB wrapper for persistent offline POS data.
 
-The frontend must keep POS operation understandable during internet loss.
-It should not silently pretend every backend action is already finalized.
+Do not use localStorage for large product catalogs or queued transactions.
 
-The frontend must show:
+---
 
-- online/offline state;
-- pending queue count;
-- sync in progress;
-- sync completed;
-- sync failed;
-- disabled online-only payments;
-- manager review or conflict state when backend reports it.
+## Offline Data Allowed
 
-## Connectivity monitor
+| Data | Offline Storage? | Notes |
+|---|---:|---|
+| Active product catalog snapshot | Yes | Tenant/outlet/channel scoped. |
+| Barcode/SKU lookup data | Yes | Required for fast POS scan. |
+| Price/tax/config needed for billing | Yes | Must be refreshed during sync. |
+| Held sales | Yes | Local until synced or cleared. |
+| Offline sales queue | Yes | Must be replay-safe. |
+| Sync status | Yes | Visible to cashier/manager. |
+| Payment gateway state | No | Network-dependent payments disabled offline. |
 
-`connectivityMonitor.ts` should detect browser/network connectivity changes and update frontend state.
+---
 
-It should support:
+## Offline Transaction Rule
 
-- online state;
-- offline state;
-- reconnect event;
-- retry/sync trigger handoff;
-- cashier-facing status updates.
+Offline POS may create local queued transactions.
 
-Do not make every component listen to browser connectivity directly.
+Rules:
 
-## Offline queue visibility
+- Queue must include tenant, outlet, till, cashier, device, and timestamp.
+- Queue order must be preserved where required.
+- Each queued transaction must have idempotency key.
+- Backend must validate again during sync.
+- Conflicts must be shown for manager review where needed.
+- Sensitive conflict decisions must be audit-visible after sync.
 
-`syncQueue.ts` and `offline.store.ts` should expose enough state for the UI to display:
+---
 
-| State | UI message example |
+## Connectivity Rule
+
+`connectivityMonitor.ts` should track:
+
+- online,
+- offline,
+- reconnecting,
+- syncing,
+- sync failed.
+
+Cashier UI must show clear offline/sync status.
+
+Do not silently fail or hide pending queued sales.
+
+---
+
+## Payment Rule
+
+When offline:
+
+- cash can be allowed if configured,
+- pre-configured offline-safe methods can be allowed,
+- card/QR/wallet methods requiring network must be disabled or clearly marked.
+
+Frontend must not fake successful online payment while offline.
+
+---
+
+## Sync UI Rule
+
+Cashier/manager should be able to see:
+
+- pending queue count,
+- last sync status,
+- failed sync count,
+- conflict indicator,
+- retry status.
+
+Do not show technical JSON payloads to cashiers.
+
+---
+
+## TanStack Query vs Offline Store
+
+| Concern | Use |
 |---|---|
-| pending | `3 transactions waiting to sync` |
-| syncing | `Syncing offline sales...` |
-| completed | `All offline sales synced` |
-| failed | `Some offline sales need review` |
-| conflict | `Manager review required` |
+| Online server reads | TanStack Query |
+| Offline POS catalog snapshot | IndexedDB offline store |
+| Offline transaction queue | IndexedDB offline store |
+| Temporary UI panel state | Zustand |
 
-Messages should be operational, not technical.
+Do not use TanStack Query cache as the offline queue.
 
-## Offline-safe actions
+---
 
-The BRD requires core POS billing to continue offline where possible.
+## Checklist
 
-Offline-safe or conditionally safe:
-
-- item lookup from cached active catalogue/pricing;
-- cart management;
-- cash payment if configured as offline-safe;
-- receipt generation using available local transaction data;
-- queueing completed offline sale for sync.
-
-Network-dependent actions must be disabled or clearly marked unavailable.
-
-Examples:
-
-- live card gateway capture;
-- live wallet payment;
-- online customer account lookup when not cached;
-- live stock confirmation beyond local cache;
-- AI onboarding processing.
-
-## Offline transaction submission flow
-
-```text
-Cashier completes offline-safe sale
-  ↓
-Frontend records queue item
-  ↓
-UI shows pending sync count
-  ↓
-Connectivity returns
-  ↓
-Frontend submits queued items in recorded order
-  ↓
-Backend validates idempotency and business rules
-  ↓
-UI updates item as synced, failed, or conflict
-```
-
-## Idempotency rule
-
-Queued offline submissions must carry a stable client-generated idempotency key or offline transaction reference according to backend API rules.
-This prevents duplicate sale creation when retrying after network interruption.
-
-## Ordering rule
-
-Queued transactions should be submitted in the order they were recorded.
-The backend remains responsible for final acceptance and conflict detection.
-
-## Conflict handling UI
-
-When backend reports a conflict, the UI must not hide it.
-
-Show:
-
-- affected transaction;
-- reason category if returned;
-- whether cashier action is required;
-- whether manager review is required;
-- final status after resolution.
-
-Do not allow cashier to manually change stock/payment results to force success.
-
-## Offline payment method rules
-
-| Payment method | Offline behavior |
-|---|---|
-| Cash | allowed if tenant configuration permits offline cash. |
-| Card | disabled if gateway/network is required. |
-| QR/wallet | disabled if network is required. |
-| Split payment | only allow offline-safe components; otherwise show unavailable. |
-
-## Receipt behavior
-
-Receipts may be generated offline using queued transaction data, but final server receipt number or sync status may need backend confirmation depending on implementation.
-The UI should show whether the transaction is synced or pending sync.
-
-## Do not
-
-- Do not hide offline status.
-- Do not let network-required payment appear available offline.
-- Do not duplicate a sale when retrying sync.
-- Do not mark a conflict as resolved locally without backend result.
-- Do not expose raw technical errors to the cashier.
-
-
-## Related files
-
-- [../04-api/idempotency-rules.md](../04-api/idempotency-rules.md)
-- [../05-backend/offline-sync-backend-rules.md](../05-backend/offline-sync-backend-rules.md)
-- [pos-ui-rules.md](pos-ui-rules.md)
+- [ ] Offline catalog store is tenant/outlet/channel scoped.
+- [ ] Offline transaction queue has idempotency keys.
+- [ ] Network-dependent payment methods are disabled offline.
+- [ ] Sync status is visible.
+- [ ] Backend validates synced records again.
+- [ ] Offline local cache is not confused with backend PostgreSQL cache.

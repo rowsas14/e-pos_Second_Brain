@@ -1,118 +1,204 @@
 ---
-project: Unified E-POS + E-Commerce
-folder: 05-backend
-stack: .NET Web API, Clean Architecture, PostgreSQL, EF Core
-status: draft
-source: Uploaded BRD, schema design, backend architecture, frontend architecture
-last_reviewed: 2026-04-26
+title: "Clean Architecture Rules"
+folder: "05-backend/"
+document_type: "backend-guide"
+status: "active"
+owner: "backend-team"
+last_reviewed: "2026-04-27"
+tags:
+  - backend
+  - clean-architecture
+  - dotnet
+  - no-cqrs
+  - caching
 ---
-title: Clean Architecture Rules
-tags: [backend, clean-architecture, layers]
 
 # Clean Architecture Rules
 
 ## Purpose
 
-This file defines backend layer rules.
+This file defines backend layer rules for the Unified E-POS + E-Commerce platform.
 
-Read after [backend-overview.md](backend-overview.md). Read before adding controllers, services, repositories, validators, DTOs, or EF Core classes.
+The backend uses .NET Web API with Clean Architecture, Service Pattern, Repository Pattern, PostgreSQL, and EF Core. CQRS is not used.
 
-## Mandatory Rule
+---
 
-This backend must not use CQRS.
+## Related Documents
 
-Do not create `Commands`, `Queries`, `Handlers`, or MediatR-style use-case handlers. Use Application Services, Repository Pattern, and Service Pattern.
+| Document | Why to Read |
+|---|---|
+| [Backend Overview](./backend-overview.md) | Understand backend boundaries. |
+| [Backend Folder Structure](./backend-folder-structure.md) | Understand file placement. |
+| [Caching Strategy](./caching-strategy.md) | Understand cache layer placement. |
+| [Validation Rules](./validation-rules.md) | Understand validation placement. |
+| [DTO Handling](./dto-handling.md) | Understand DTO boundaries. |
 
-## Dependency Direction
+---
+
+## No CQRS Rule
+
+This project must not use CQRS.
+
+Do not create:
 
 ```text
-API -> Application -> Domain
-Infrastructure -> implements Application interfaces
+Commands/
+Queries/
+Handlers/
+MediatR request handlers
 ```
 
-Domain must not depend on API, Application, Infrastructure, EF Core, HTTP, or external services.
+Use:
 
-## Layer Rules
+```text
+Controller → Application Service → Repository → EF Core
+```
 
-| Layer | Owns | Must not do |
-|---|---|---|
-| API | Controllers, requests, responses, middleware, filters | Run EF queries, apply business workflows, return EF entities |
-| Application | Services, DTOs, validators, interfaces, repository contracts, Unit of Work contracts | Use DbContext directly or call provider SDKs directly |
-| Domain | Entities, domain methods, domain services, pure rules | Access database, HTTP, EF Core, SMS, payments, AI providers |
-| Infrastructure | DbContext, configurations, repositories, migrations, provider adapters | Own business workflow decisions or bypass validation |
+---
 
 ## API / Presentation Layer
 
-The API layer accepts HTTP requests, resolves authenticated context, calls Application services, and returns standardized responses.
+Allowed:
 
-Controllers must stay thin.
+- Controllers.
+- Request models.
+- Response models.
+- Middlewares.
+- Filters.
+- Dependency registration.
+
+Not allowed:
+
+- Business workflow logic.
+- EF Core queries.
+- Direct external provider calls.
+- Direct cache provider calls.
+- Returning EF Core entities.
+
+---
 
 ## Application Layer
 
-The Application layer orchestrates use cases.
+Allowed:
 
-It validates tenant ownership, checks permissions, checks feature access, coordinates repositories, uses Unit of Work, calls domain methods, and triggers audit/payment/inventory/receipt/offline sync work through interfaces.
+- Service interfaces.
+- Service implementations.
+- Application DTOs.
+- Validators.
+- Workflow orchestration.
+- Repository interface usage.
+- Cache interface usage.
+- Transaction coordination through Unit of Work abstraction.
+
+Not allowed:
+
+- EF Core DbContext usage.
+- Provider-specific PostgreSQL cache logic.
+- HTTP-specific response handling.
+- External API implementation details.
+
+---
 
 ## Domain Layer
 
-The Domain layer protects business invariants.
+Allowed:
 
-Examples:
+- Domain entities.
+- Value objects.
+- Domain rules.
+- Pure domain services where needed.
+- Business invariants.
 
-- Stock movement quantity must be positive.
-- A sale cannot complete without lines.
-- A return references either a sale or order.
-- Exchange starts from one return.
-- Payment allocation must not exceed captured amount.
+Not allowed:
+
+- EF Core dependency.
+- API dependency.
+- Cache dependency.
+- External service dependency.
+- Infrastructure dependency.
+
+---
 
 ## Infrastructure Layer
 
-Infrastructure implements Application interfaces.
+Allowed:
 
-It contains EF Core, PostgreSQL mappings, repository implementations, Unit of Work implementation, external provider clients, migrations, seed data, and storage adapters.
+- EF Core DbContext.
+- EF Core configurations.
+- Repository implementations.
+- PostgreSQL distributed cache implementation.
+- External payment/SMS/AI/storage integrations.
+- Unit of Work implementation.
 
-## Placement Rules
+Not allowed:
 
-| Concern | Correct location |
+- Controller logic.
+- UI-specific behavior.
+- Business workflow ownership.
+
+---
+
+## Caching Rule
+
+Caching must follow the same architecture boundary.
+
+| Layer | Caching Responsibility |
 |---|---|
-| Controller | API |
-| Request/response model | API |
-| Application service | Application |
-| Service interface | Application |
-| Repository interface | Application |
-| Validator / DTO | Application |
-| Entity/domain rule | Domain |
-| EF Core configuration | Infrastructure |
-| Repository implementation | Infrastructure |
-| External provider implementation | Infrastructure |
+| API | Register cache services only. |
+| Application | Use cache interfaces and decide cache usage. |
+| Domain | No cache dependency. |
+| Infrastructure | Implement PostgreSQL distributed cache. |
 
-## Interface Rules
+Cache must not bypass:
 
-Use interfaces for services, repositories, Unit of Work, tenant context, current user context, feature access checker, audit writer, payment gateway, AI onboarding client, SMS/WhatsApp sender, and object storage if used.
+- tenant isolation,
+- permission checks,
+- feature access checks,
+- final stock validation,
+- payment correctness,
+- offline sync validation.
 
-## Transaction Rules
+---
 
-Use Unit of Work for multi-table workflows.
+## Repository Rule
 
-| Workflow | Transaction |
-|---|---|
-| Sale completion | Yes |
-| Order placement | Yes |
-| Payment allocation | Yes |
-| Return/refund | Yes |
-| Exchange completion | Yes |
-| Offline transaction apply | Yes |
-| Read-only list/search | Usually no |
+Repositories should handle persistence access only.
 
-## Tenant Rule
+They should not own business decisions such as:
 
-Application services must validate tenant ownership before changing tenant-scoped data.
+- whether a cashier can apply a discount,
+- whether a feature is enabled,
+- whether a return is allowed,
+- whether payment allocation is valid.
 
-Do not use client-submitted tenant ID as final authority.
+Those decisions belong in Application services and Domain rules.
 
-## Related Files
+---
 
-- [backend-folder-structure.md](backend-folder-structure.md)
-- [validation-rules.md](validation-rules.md)
-- [dto-handling.md](dto-handling.md)
-- [mapping-rules.md](mapping-rules.md)
+## Service Rule
+
+Application services own the feature workflow.
+
+Example:
+
+```text
+ProductService
+  ↓ validates tenant and feature access
+  ↓ checks cache if useful
+  ↓ calls ProductRepository
+  ↓ maps result to DTO
+  ↓ invalidates cache after write
+```
+
+---
+
+## Checklist
+
+- [ ] No CQRS pattern was introduced.
+- [ ] Controllers are thin.
+- [ ] Application services own workflow.
+- [ ] Domain stays pure.
+- [ ] Infrastructure owns EF Core, cache, and external integrations.
+- [ ] Cache uses Application interfaces.
+- [ ] Tenant isolation is enforced.
+- [ ] Feature access is enforced in backend.

@@ -120,6 +120,9 @@ POST /api/v1/pos/till-sessions
 POST /api/v1/pos/sales
 POST /api/v1/pos/sales/{saleId}/lines
 POST /api/v1/pos/sales/{saleId}/payments
+PATCH /api/v1/pos/sales/{saleId}/hold
+GET /api/v1/pos/sales/held
+PATCH /api/v1/pos/sales/{saleId}/recall
 POST /api/v1/pos/offline-sync/batches
 ```
 

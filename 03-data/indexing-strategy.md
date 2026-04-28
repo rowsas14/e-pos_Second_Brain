@@ -1,90 +1,158 @@
 ---
 title: "Indexing Strategy"
-owner: "Architecture / Data"
-status: "draft"
-last_reviewed: "2026-04-25"
-project: "Unified E-POS + E-Commerce"
-stack: ".NET Web API, Clean Architecture, React TypeScript, Tailwind CSS, TanStack Query, Zustand, PostgreSQL, EF Core"
-source_documents:
-  - "Updated BRD / Scope Document"
-  - "Schema Design Document"
-  - "Backend Architecture Document"
-  - "Frontend Architecture Document"
+folder: "03-data/"
+document_type: "data-guide"
+status: "active"
+owner: "backend-team"
+last_reviewed: "2026-04-27"
 tags:
-  - "indexing"
-  - "postgresql"
-  - "performance"
+  - data
+  - indexing
+  - postgresql
+  - performance
+  - caching
 ---
 
 # Indexing Strategy
 
 ## Purpose
 
-This file defines the first-pass indexing direction for PostgreSQL based on the uploaded schema.
-Indexes must support tenant isolation, POS speed, E-Commerce lookup, inventory correctness, and reporting basics.
+This file explains indexing priorities for the PostgreSQL data model.
 
-## Indexing principles
+Caching may improve repeated reads, but it does not replace correct indexes.
 
-- Start every tenant-owned high-volume lookup with `tenant_id` when possible.
-- Index business numbers per tenant.
-- Index barcode/SKU lookup for fast POS scanning.
-- Index foreign keys used in joins.
-- Use partial unique indexes where the schema defines conditional uniqueness.
-- Add reporting indexes only for confirmed report filters.
+---
 
-## Must-have unique indexes
+## Related Documents
 
-| Table | Index intent |
+| Document | Why to Read |
 |---|---|
-| `tenants` | unique `code` |
-| `outlets` | unique `(tenant_id, code)` |
-| `users` | unique `(tenant_id, normalized_email)` where not null |
-| `roles` | unique `(tenant_id, code)` |
-| `products` | unique `(tenant_id, slug)` |
-| `product_variants` | unique `(tenant_id, sku)` and barcode where not null |
-| `inventory_balances` | unique `(tenant_id, outlet_id, variant_id)` |
-| `sales` | unique `(tenant_id, sale_number)` |
-| `orders` | unique `(tenant_id, order_number)` |
-| `returns` | unique `(tenant_id, return_number)` |
-| `exchanges` | unique `(tenant_id, exchange_number)` |
-| `receipts` | unique `(tenant_id, receipt_number)` |
+| [Database Overview](./database-overview.md) | Understand the schema direction. |
+| [EF Core Implementation Notes](./ef-core-implementation-notes.md) | Understand EF Core mapping. |
+| [Backend Caching Strategy](../05-backend/caching-strategy.md) | Understand cache limitations. |
+| [Tenant Context API Rules](../04-api/tenant-context-api-rules.md) | Understand tenant-aware access. |
 
-## POS-speed indexes
+---
 
-| Flow | Suggested index direction |
+## Main Rule
+
+Every frequently queried tenant-scoped table should support tenant-aware indexes.
+
+Example:
+
+```text
+(tenant_id, code)
+(tenant_id, slug)
+(tenant_id, status)
+(tenant_id, created_at)
+```
+
+Do not rely only on cache for performance.
+
+---
+
+## Why Cache Does Not Replace Indexes
+
+Cache can:
+
+- expire,
+- miss,
+- be invalidated,
+- be disabled,
+- be unavailable,
+- be bypassed during writes or validation.
+
+First request after a cache miss still depends on PostgreSQL performance.
+
+---
+
+## Catalog Index Priorities
+
+Important indexes:
+
+| Table | Index Purpose |
 |---|---|
-| Barcode scan | `product_variants(tenant_id, barcode)` filtered where barcode is not null. |
-| SKU search | `product_variants(tenant_id, sku)`. |
-| Product search | `products(tenant_id, status, name)` or PostgreSQL search index after confirmed search design. |
-| Active price lookup | `price_list_items(price_list_id, variant_id, outlet_id)`. |
-| Till open check | partial unique index on `till_sessions(till_id)` where status = `open`. |
+| `products` | Tenant product listing, slug lookup, status filtering. |
+| `product_variants` | Tenant SKU lookup, barcode lookup, product variant listing. |
+| `categories` | Tenant category slug and tree access. |
+| `brands` | Tenant brand name/code uniqueness. |
+| `price_lists` | Tenant/channel/active price resolution. |
+| `price_list_items` | Variant and outlet price lookup. |
+| `product_images` | Product and variant image lookup. |
 
-## Inventory indexes
+---
 
-| Table | Index direction |
+## POS Index Priorities
+
+Important indexes:
+
+| Table | Index Purpose |
 |---|---|
-| `inventory_balances` | `(tenant_id, outlet_id, variant_id)` unique. |
-| `stock_movements` | `(tenant_id, outlet_id, variant_id, occurred_at)`. |
-| `stock_reservations` | `(tenant_id, order_id)`, `(tenant_id, variant_id, status)`. |
-| `stock_transfer_lines` | `(transfer_id, variant_id)`. |
-| `stocktake_lines` | unique `(stocktake_id, variant_id)`. |
+| `sales` | Tenant/outlet/till/date listing. |
+| `sale_lines` | Sale detail lookup. |
+| `till_sessions` | Open session lookup by till. |
+| `cash_movements` | Till session cash movement lookup. |
 
-## Payment and transaction indexes
+POS scan and checkout paths must remain fast.
 
-- `payments(tenant_id, payment_purpose, payment_direction, created_at)`
-- `payment_transactions(payment_id, created_at)`
-- `sale_payment_allocations(sale_id, payment_id)` unique
-- `order_payment_allocations(order_id, payment_id)` unique
-- `refunds(tenant_id, original_payment_id)`
+---
 
-## Reporting caution
+## Inventory Index Priorities
 
-Do not add many reporting indexes blindly.
-Start with indexes supporting daily sales, payment summary, return summary, stock movement history, and offline sync review.
-Add more after real query plans are known.
+Important indexes:
 
-## Related files
+| Table | Index Purpose |
+|---|---|
+| `inventory_balances` | Tenant/outlet/variant current stock lookup. |
+| `stock_movements` | Tenant/outlet/variant/date movement history. |
+| `stock_reservations` | Active reservation lookup by order/variant. |
+| `stock_transfers` | Outlet transfer tracking. |
+| `stocktakes` | Outlet stocktake session lookup. |
 
-- [database-overview.md](database-overview.md)
-- [ef-core-implementation-notes.md](ef-core-implementation-notes.md)
-- [entities/](entities/)
+Do not use cache as final stock validation.
+
+---
+
+## Payment and Return Index Priorities
+
+Important indexes:
+
+| Table | Index Purpose |
+|---|---|
+| `payments` | Tenant, purpose, status, idempotency key. |
+| `payment_transactions` | Provider event lookup. |
+| `sale_payment_allocations` | Sale payment allocation lookup. |
+| `order_payment_allocations` | Order payment allocation lookup. |
+| `returns` | Tenant return number and source sale/order. |
+| `exchanges` | Tenant exchange number and source return. |
+
+---
+
+## Configuration and Access Index Priorities
+
+Important indexes:
+
+| Table | Index Purpose |
+|---|---|
+| `feature_flags` | Tenant/scope/flag lookup. |
+| `tenant_settings` | Tenant/scope/key lookup. |
+| `ui_themes` | Tenant default theme lookup. |
+| `roles` | Tenant role code lookup. |
+| `role_permissions` | Role permission lookup. |
+| `tenant_user_roles` | User tenant role lookup. |
+| `outlet_user_roles` | User outlet role lookup. |
+
+These are good cache candidates, but still need indexes.
+
+---
+
+## Checklist
+
+- [ ] Tenant-scoped queries have tenant-aware indexes.
+- [ ] Barcode/SKU lookup is indexed.
+- [ ] Product/category/price lookup is indexed.
+- [ ] POS sale/till/session lookup is indexed.
+- [ ] Inventory balance and movement queries are indexed.
+- [ ] Payment idempotency key is indexed.
+- [ ] Feature flag and permission lookup are indexed.
+- [ ] Cache is not used as replacement for indexing.

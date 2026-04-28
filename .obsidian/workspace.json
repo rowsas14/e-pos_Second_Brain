@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "prompt/prompt.md",
+                "file": "01-product/project-scope.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "prompt"
+              "title": "project-scope"
             }
           }
         ]
@@ -78,7 +78,7 @@
       }
     ],
     "direction": "horizontal",
-    "width": 300
+    "width": 381.5
   },
   "right": {
     "id": "2b7502a82c6e6bd6",
@@ -185,41 +185,41 @@
   },
   "active": "0953990ee3a07ee9",
   "lastOpenFiles": [
-    "13-project-history/overall-bugs.md",
+    "14-ai -ide-rules/ai-ide-frontend-feature-implementation-guide.md",
+    "14-ai -ide-rules/frontend-page-ui-ux-gate-rule.md",
     "prompt/prompt.md",
-    "prompt",
     "14-ai -ide-rules/backend-implement.md",
+    "14-ai -ide-rules/ai-ide-frontend-feature-implementation-guide (1).md",
+    "14-ai -ide-rules/backend-implement1.md",
     "14-ai -ide-rules/frontend-implement.md",
-    "14-ai -ide-rules/ai-ide-new-feature-documentation-rules.md",
-    "12-templates/feature-history-template.md",
-    "14-ai -ide-rules/ai-ide-new-feature-documentation-rules-with-links.md",
-    "14-ai -ide-rules/ai-ide-feature-documentation-guide.md",
-    "14-ai -ide-rules/ai-ide-project-understanding-.md",
-    "14-ai -ide-rules/ai-ide-project-understanding.md",
-    "14-ai -ide-rules/ai-ide-project-understanding-updated.md",
-    "05-backend/backend-overview.md",
-    "04-api/api-overview.md",
-    "06-frontend/state-management-rules.md",
-    "14-ai -ide-rules/ai-ide-system-reading-guide.md",
-    "14-ai -ide-rules/ai-ide-project-understanding-guide.md",
-    "14-ai -ide-rules",
-    "14",
-    "New folder",
-    "07-modules/catalog/features/brand-management/feature-history.md",
-    "07-modules/catalog/features/brand-management/feature-spec.md",
-    "07-modules/catalog/features/product-attribute-management/feature-spec.md",
-    "12-templates/feature-spec-template.md",
-    "07-modules/catalog/features/supplier-management/feature-spec.md",
-    "07-modules/catalog/features/supplier-management/feature-history.md",
-    "07-modules/catalog/features/supplier-management",
-    "07-modules/catalog/features/product-variant-management/feature-spec.md",
-    "07-modules/catalog/features/product-variant-management/feature-history.md",
-    "07-modules/catalog/features/product-variant-management",
-    "07-modules/catalog/features/product-return-policy/feature-spec.md",
-    "07-modules/catalog/features/product-return-policy/feature-history.md",
-    "07-modules/catalog/features/product-return-policy",
-    "07-modules/catalog/features/product-pricing",
-    "07-modules/catalog/features/product-management",
-    "07-modules/catalog/features/product-image-upload"
+    "14-ai -ide-rules/frontend-implement1.md",
+    "07-modules/products/features/product-grid-filter/feature-history.md",
+    "07-modules/products/features/product-grid-filter/feature-spec.md",
+    "07-modules/products/features/product-grid-filter",
+    "07-modules/products/features",
+    "07-modules/products",
+    "02-architecture/role-permission-capability-model.md",
+    "14-ai -ide-rules/ai-ide-bug-fix-workflow.md",
+    "01-product/project-scope.md",
+    "07-modules/identity-access/features/staff-authentication/feature-history.md",
+    "07-modules/identity-access/features/staff-authentication/feature-spec.md",
+    "07-modules/identity-access/features/staff-authentication",
+    "14-ai -ide-rules/coding-standard-gate-rule.md",
+    "05-backend/backend-implementation-checklist.md",
+    "06-frontend/frontend-implementation-checklist.md",
+    "06-frontend/frontend-coding-standards.md",
+    "05-backend/backend-coding-standards.md",
+    "06-frontend/frontend-folder-structure.md",
+    "06-frontend/frontend-caching-rules.md",
+    "06-frontend/form-validation-rules.md",
+    "06-frontend/feature-access-ui-rules.md",
+    "06-frontend/epos-ui-ux-implementation-guide.md",
+    "03-data/entities/product-catalog-entities.md",
+    "07-modules/catalog/features/product-image-upload",
+    "07-modules/catalog/features/product-channel-availability",
+    "07-modules/catalog/features/product-attribute-management",
+    "07-modules/catalog/features/category-management",
+    "07-modules/identity-access/features/role-permission-dummy-model",
+    "07-modules/identity-access/features/tenant-outlet-context"
   ]
 }

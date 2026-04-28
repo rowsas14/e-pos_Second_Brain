@@ -1,146 +1,176 @@
 ---
-title: Feature Access API Rules
-folder: 04-api
-status: draft
-owner: solution-architecture
-last_reviewed: 2026-04-25
-tags: [api, features, rbac, permissions, tenant-configuration]
+title: "Feature Access API Rules"
+folder: "04-api/"
+document_type: "api-guide"
+status: "active"
+owner: "backend-team"
+last_reviewed: "2026-04-27"
+tags:
+  - api
+  - feature-access
+  - rbac
+  - tenant-configuration
+  - caching
 ---
 
 # Feature Access API Rules
 
 ## Purpose
 
-This file defines how APIs must enforce feature access for each customer/tenant.
-Default roles may start with predefined rights, but final role permissions and feature access must be configurable per tenant.
+This file explains how backend APIs must enforce feature access for the Unified E-POS + E-Commerce platform.
 
-Read before this file:
+Frontend may hide unavailable actions, but backend authorization and feature checks are the final authority.
 
-- [auth-and-authorization.md](auth-and-authorization.md)
-- [tenant-context-api-rules.md](tenant-context-api-rules.md)
-- [../02-architecture/role-permission-capability-model.md](../02-architecture/role-permission-capability-model.md)
+---
 
-## Core Model
+## Related Documents
 
-Feature access has two sides:
-
-1. Platform Admin assigns feature capability availability to a tenant.
-2. Tenant-side configuration decides how that approved capability works inside tenant, outlet, user, or channel scope.
-
-RBAC permissions are still required.
-Feature access does not replace permissions; it adds another gate.
-
-## Authorization Gate Order
-
-```text
-JWT authenticated?
-  -> tenant context valid?
-  -> user/customer/platform identity valid?
-  -> required role/permission present?
-  -> feature assigned/enabled for tenant context?
-  -> endpoint use case allowed?
-```
-
-## Feature Access Scopes
-
-The schema supports feature flags by tenant and optional scope.
-
-| Scope | API meaning |
+| Document | Why to Read |
 |---|---|
-| Tenant | Feature enabled for the tenant. |
-| Outlet | Feature enabled or configured for one outlet. |
-| User | Feature enabled or restricted for one user. |
-| Channel | Tenant settings may apply differently for POS or E-Commerce. |
+| [Auth and Authorization](./auth-and-authorization.md) | Understand JWT and RBAC. |
+| [Tenant Context API Rules](./tenant-context-api-rules.md) | Understand tenant context. |
+| [Role Permission Capability Model](../02-architecture/role-permission-capability-model.md) | Understand configurable access. |
+| [Backend Caching Strategy](../05-backend/caching-strategy.md) | Understand permission/feature cache rules. |
 
-`tenant_settings` also supports tenant, outlet, and channel configuration.
+---
 
-## API Enforcement Examples
+## Access Model
 
-| Feature | Required API checks |
+Feature access combines:
+
+```text
+Authenticated user
+  ↓
+Tenant context
+  ↓
+Role permissions
+  ↓
+Platform-assigned feature capability
+  ↓
+Tenant-side feature configuration
+  ↓
+API action allowed or rejected
+```
+
+Default roles may exist, but they are not fixed forever.
+
+Platform Admin can configure role rights and feature permissions per customer/tenant.
+
+---
+
+## Backend Enforcement Rule
+
+Every protected API action must check:
+
+- JWT authentication,
+- tenant context,
+- role permission,
+- feature access,
+- outlet/channel/user scope where applicable,
+- business rule validation.
+
+Frontend hiding is not enough.
+
+---
+
+## Permission Examples
+
+Use permission codes that match module/action style.
+
+Examples:
+
+```text
+catalog.product.create
+catalog.product.update
+catalog.variant.manage
+pos.sale.create
+pos.discount.request
+payments.refund.create
+returns.approve
+settings.theme.update
+```
+
+Permission names must be stable and searchable.
+
+---
+
+## Feature Flag / Capability Examples
+
+Feature keys should represent tenant-configurable capability.
+
+Examples:
+
+```text
+catalog.product_image_upload
+pos.offline_billing
+pos.split_payment
+returns.exchange_processing
+settings.tenant_theme
+ai.product_onboarding
+```
+
+---
+
+## Scope Rules
+
+Feature access may depend on:
+
+| Scope | Example |
 |---|---|
-| Offline POS billing | Tenant has offline feature; outlet/till/session valid; offline-safe payment mode allowed. |
-| Split payment | Tenant feature enabled; cashier has permission; payment allocation valid. |
-| AI onboarding | Tenant has AI onboarding capability; user has import/review/commit permission. |
-| Multi-outlet inventory transfer | Tenant has multi-store/branch feature; source and destination outlets belong to tenant. |
-| Discount approval | Feature allowed; requester/approver permissions valid; audit required. |
-| Custom invoice/receipt design | Settings/config feature enabled; tenant admin permission required. |
+| Tenant | Feature enabled for whole tenant. |
+| Outlet | Feature enabled for selected store/outlet. |
+| User | Feature enabled for selected staff user. |
+| Channel | Feature enabled for POS or E-Commerce channel. |
 
-## Platform Admin APIs
+Scope must match the feature behavior.
 
-Platform Admin may assign or remove feature capabilities for a tenant.
+---
 
-Example route style:
+## Caching Feature Access
 
-```text
-PUT /api/v1/platform/tenants/{tenantId}/feature-capabilities
-```
+Feature access and role permission lookup may be cached because they are read-heavy.
 
-This operation must not directly bypass tenant configuration rules.
-It changes what the tenant is allowed to configure.
-
-## Tenant Admin APIs
-
-Tenant Admin may configure features that are available to the tenant.
-
-Example route style:
+Good cache keys:
 
 ```text
-PUT /api/v1/tenant/roles/{roleId}/permissions
-PUT /api/v1/tenant/settings/{settingKey}
-PUT /api/v1/tenant/feature-flags/{flagKey}
+tenant:{tenantId}:feature-flags:user:{userId}
+tenant:{tenantId}:permissions:user:{userId}
+tenant:{tenantId}:features:outlet:{outletId}
+tenant:{tenantId}:features:channel:{channel}
 ```
 
-Tenant Admin must not enable a feature that Platform Admin has not assigned to the tenant.
+Rules:
 
-## Default Role Rule
+- Cache key must include tenant id.
+- User-specific permission cache must include user id.
+- Outlet/channel-specific access must include outlet/channel.
+- Invalidate cache when role permissions change.
+- Invalidate cache when feature flags change.
+- Backend checks must still run before protected action.
 
-Default roles are starting templates only.
-Do not hard-code final access as:
+---
 
-```text
-Cashier always can X
-Manager always can Y
-Tenant Admin always can Z
-```
+## Error Behaviour
 
-Instead, API authorization must evaluate the tenant-specific role/permission mapping.
+| Case | API Response |
+|---|---|
+| Not authenticated | Unauthorized |
+| Authenticated but missing permission | Forbidden |
+| Feature disabled for tenant | Feature not enabled |
+| Feature disabled for outlet/channel/user | Feature not enabled for scope |
+| Tenant mismatch | Forbidden or not found |
 
-## API Response for Disabled Feature
+Do not expose other tenant data in error messages.
 
-Use [error-contract.md](error-contract.md):
-
-```json
-{
-  "code": "FEATURE_NOT_ENABLED",
-  "message": "This feature is not enabled for the current tenant context."
-}
-```
-
-For cashier-facing POS screens, the frontend should display a simple operational message instead of technical details.
-
-## Frontend Alignment
-
-The frontend should request effective permissions/features after login or tenant/outlet selection.
-Zustand can hold current session/UI state, while TanStack Query can fetch server-authoritative feature configuration.
-
-Do not let frontend-only checks replace backend API enforcement.
-
-## Audit Requirements
-
-Audit these feature-related actions:
-
-- platform assignment/removal of tenant feature capability
-- tenant role permission changes
-- feature flag changes
-- tenant settings changes
-- offline conflict policy changes
-- receipt/theme/workflow configuration changes
+---
 
 ## Checklist
 
-- [ ] Does the endpoint require both permission and feature access?
-- [ ] Is feature access evaluated inside tenant context?
-- [ ] Can Platform Admin assign capability without becoming tenant staff?
-- [ ] Can Tenant Admin configure only assigned features?
-- [ ] Are default roles treated as templates, not fixed behavior?
-- [ ] Are feature configuration changes audited?
+- [ ] API checks JWT.
+- [ ] API checks tenant context.
+- [ ] API checks role permission.
+- [ ] API checks feature capability/configuration.
+- [ ] Scope is respected.
+- [ ] Frontend hiding is not treated as authorization.
+- [ ] Permission/feature cache uses tenant-safe key if caching is used.
+- [ ] Cache invalidation exists after permission/feature changes.

@@ -4,7 +4,7 @@ folder: "16-ai-ide/"
 document_type: "ai-ide-implementation-guide"
 status: "active"
 owner: "product-engineering"
-last_reviewed: "2026-04-26"
+last_reviewed: "2026-04-28"
 tags:
   - ai-ide
   - backend
@@ -61,6 +61,89 @@ Do not use this file to write new feature documentation. For feature documentati
 - Audit sensitive actions.
 
 ---
+
+---
+---
+
+## Missing Feature Documentation and User Flow Rule
+
+Before implementing any backend feature, the AI IDE must check whether the related module feature documentation exists.
+
+Required feature folder:
+
+```text
+07-modules/[module-name]/features/[feature-name]/
+├── feature-spec.md
+└── feature-history.md
+```
+
+If the module folder or feature folder does not exist:
+
+1. Create the required folder path.
+2. Copy [feature-spec-template.md](../12-templates/feature-spec-template.md) into `feature-spec.md`.
+3. Copy [feature-history-template.md](../12-templates/feature-history-template.md) into `feature-history.md`.
+4. Read the minimum project documents, the related entity file, API rules, backend rules, and relevant architecture files.
+5. Fill the feature documentation with confirmed scope only.
+6. Do not invent requirements.
+7. Add unclear decisions to `Open Questions`.
+8. Start backend implementation only after `feature-spec.md` and `feature-history.md` exist.
+
+### User Flow Check
+
+A user-flow file is required only when the backend feature affects a real workflow.
+
+Examples:
+
+- POS sale flow,
+- payment flow,
+- return flow,
+- exchange flow,
+- discount approval flow,
+- till session flow,
+- offline billing/sync flow,
+- AI onboarding workflow,
+- tenant/admin configuration workflow.
+
+If the related user-flow file is missing and the feature clearly affects a workflow:
+
+1. Create the correct folder under `08-user-flows/[actor-or-area]/`.
+2. Create the required user-flow `.md` file.
+3. Follow the existing user-flow template and 2nd Brain documentation rules.
+4. Read the relevant product, architecture, data, API, backend, and frontend files before writing it.
+5. Then continue backend implementation.
+
+If the feature is backend-only, reference-data-only, cache-only, or technical-only, do not create a user-flow file unless the user asks.
+
+### Backend Implementation Start Rule
+
+```text
+Do not implement backend code until:
+- feature-spec.md exists,
+- feature-history.md exists,
+- related user-flow exists if the feature affects a workflow,
+- related entity/API/backend docs have been read.
+```
+
+## Coding Standard Rule
+
+Before writing or changing backend code, read:
+
+- [Backend Coding Standards](../05-backend/backend-coding-standards.md)
+
+Backend implementation must follow the backend coding standard before any code is generated or refactored.
+
+Rules:
+
+- Do not use CQRS.
+- Keep controllers thin.
+- Keep business workflow in Application services.
+- Keep Domain pure.
+- Keep EF Core, repositories, external services, PostgreSQL cache, and Unit of Work in Infrastructure.
+- Do not expose EF Core entities directly through API responses.
+- Enforce tenant isolation, RBAC, and feature access in backend.
+- Follow DTO, mapping, validation, exception, transaction, audit, and caching standards.
+
+If existing backend code does not follow the coding standard, refactor only the affected area before continuing implementation.
 
 ## Files to Read Once Per Backend Implementation Session
 

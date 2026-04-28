@@ -15,7 +15,7 @@ tags:
   - "schema"
   - "data"
 ---
-
+ 
 # Product and Catalog Entities
 
 ## Purpose

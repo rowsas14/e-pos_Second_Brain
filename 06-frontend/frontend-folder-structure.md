@@ -1,180 +1,226 @@
 ---
-title: Frontend Folder Structure
-owner: Frontend Team
-status: draft
-last_reviewed: 2026-04-26
+title: "Frontend Folder Structure"
+folder: "06-frontend/"
+document_type: "frontend-guide"
+status: "active"
+owner: "frontend-team"
+last_reviewed: "2026-04-27"
 tags:
   - frontend
   - folder-structure
   - react
-  - architecture
+  - tanstack-query
+  - zustand
+  - offline
+  - caching
 ---
 
 # Frontend Folder Structure
 
 ## Purpose
 
-This file defines the recommended frontend folder structure for the React TypeScript application.
-It follows the uploaded frontend architecture and keeps POS, admin, workflow state, API access, and shared engines separated.
+This file defines the frontend folder structure for the Unified E-POS + E-Commerce system.
 
-## Read before this
+The frontend uses React, TypeScript, Tailwind CSS, TanStack Query, Zustand, and offline POS boundaries.
 
-- [frontend-overview.md](frontend-overview.md)
-- [../02-architecture/frontend-architecture.md](../02-architecture/frontend-architecture.md)
+---
 
-## Read after this
+## Related Documents
 
-- [react-architecture-rules.md](react-architecture-rules.md)
-- [state-management-rules.md](state-management-rules.md)
-- [component-design-rules.md](component-design-rules.md)
+| Document | Why to Read |
+|---|---|
+| [Frontend Overview](./frontend-overview.md) | Understand frontend purpose. |
+| [Frontend Caching Rules](./frontend-caching-rules.md) | Understand cache placement. |
+| [API Client and Query Rules](./api-client-and-query-rules.md) | Understand query placement. |
+| [Offline Frontend Rules](./offline-frontend-rules.md) | Understand offline folder. |
+| [State Management Rules](./state-management-rules.md) | Understand Zustand stores. |
 
-## Recommended structure
+---
+
+## Recommended Structure
 
 ```text
 src/
 ├── bootstrap/
-│   ├── main.tsx
-│   ├── App.tsx
-│   ├── router/
-│   │   ├── index.tsx
-│   │   ├── routes.tsx
-│   │   └── guards/
-│   │       ├── AuthGuard.tsx
-│   │       ├── TillSessionGuard.tsx
-│   │       └── RoleGuard.tsx
-│   ├── providers/
-│   │   ├── QueryProvider.tsx
-│   │   ├── ThemeProvider.tsx
-│   │   └── SessionProvider.tsx
-│   └── layouts/
-│       ├── POSLayout.tsx
-│       ├── AdminLayout.tsx
-│       └── AuthLayout.tsx
-│
 ├── core/
-│   ├── api/
-│   │   ├── http.ts
-│   │   ├── endpoints.ts
-│   │   └── queryClient.ts
-│   ├── auth/
-│   │   ├── tokenManager.ts
-│   │   └── sessionManager.ts
-│   ├── offline/
-│   │   ├── syncQueue.ts
-│   │   └── connectivityMonitor.ts
-│   ├── peripherals/
-│   │   ├── printerBridge.ts
-│   │   ├── scannerListener.ts
-│   │   └── cashDrawer.ts
-│   ├── config/
-│   │   └── env.ts
-│   └── utils/
-│       ├── logger.ts
-│       ├── date.ts
-│       └── id.ts
-│
 ├── features/
-│   ├── auth/
-│   ├── till-session/
-│   ├── products/
-│   │   ├── api/
-│   │   ├── components/
-│   │   ├── hooks/
-│   │   ├── services/
-│   │   ├── types/
-│   │   └── index.ts
-│   ├── cart/
-│   ├── sales/
-│   ├── payments/
-│   ├── customers/
-│   ├── discounts/
-│   ├── returns/
-│   ├── inventory/
-│   ├── receipts/
-│   └── config/
-│
 ├── shells/
-│   ├── POSHeaderShell/
-│   ├── ProductGridShell/
-│   ├── CartShell/
-│   ├── PaymentShell/
-│   ├── CustomerShell/
-│   ├── DiscountShell/
-│   ├── ReturnShell/
-│   ├── TillSessionShell/
-│   ├── NotificationShell/
-│   └── ReceiptShell/
-│
 ├── pages/
-│   ├── LoginPage.tsx
-│   ├── OutletSelectPage.tsx
-│   ├── TillOpenPage.tsx
-│   ├── POSPage.tsx
-│   ├── PaymentPage.tsx
-│   ├── ReturnPage.tsx
-│   ├── TillClosePage.tsx
-│   ├── CashManagementPage.tsx
-│   ├── StocktakePage.tsx
-│   ├── TransferPage.tsx
-│   ├── EndOfDayPage.tsx
-│   └── ManagerDashboardPage.tsx
-│
 ├── state/
-│   ├── app.store.ts
-│   ├── session.store.ts
-│   ├── till.store.ts
-│   ├── cart.store.ts
-│   ├── ui.store.ts
-│   ├── offline.store.ts
-│   └── cart.orchestrator.ts
-│
 └── shared-kernel/
-    ├── money/
-    ├── tax/
-    ├── pricing-engine/
-    ├── receipt-engine/
-    └── invoice-engine/
 ```
 
-## Folder responsibilities
+---
 
-| Folder | Responsibility |
-|---|---|
-| `bootstrap/` | App startup, providers, routing, guards, layouts. |
-| `core/` | Cross-feature infrastructure such as API client, auth, offline monitor, peripherals, config, utilities. |
-| `features/` | Feature-level UI, hooks, services, types, and API wrappers. |
-| `shells/` | POS screen regions and operational layout composition. |
-| `pages/` | Route-level screens connected to layouts and features. |
-| `state/` | Zustand stores and local workflow orchestration. |
-| `shared-kernel/` | Reusable business helpers for money, tax, pricing, receipts, invoices. |
+## `bootstrap/`
 
-## Feature folder pattern
-
-Use this pattern for feature folders where the feature requires UI and API work:
+Application startup area.
 
 ```text
-features/products/
-├── api/
-│   ├── productsApi.ts
-│   ├── productQueries.ts
-│   └── productKeys.ts
-├── components/
-├── hooks/
-├── services/
-├── types/
-└── index.ts
+bootstrap/
+├── main.tsx
+├── App.tsx
+├── router/
+├── providers/
+└── layouts/
 ```
 
+Use for app initialization, layouts, route guards, and providers.
 
-## Rules for new files
+---
 
-1. Do not add a file directly under `src/` except app-level entry files already defined.
-2. Do not place API calls inside components.
-3. Do not place persistent server data in Zustand.
-4. Do not place POS hardware bridge code inside feature components.
-5. Do not place tenant access decisions inside generic shared UI components.
+## `core/`
 
-## Related files
+Shared technical infrastructure.
 
-- [react-architecture-rules.md](react-architecture-rules.md)
-- [api-client-and-query-rules.md](api-client-and-query-rules.md)
+```text
+core/
+├── api/
+│   ├── http.ts
+│   ├── endpoints.ts
+│   └── queryClient.ts
+├── auth/
+├── offline/
+│   ├── syncQueue.ts
+│   ├── connectivityMonitor.ts
+│   ├── offlineCatalogStore.ts
+│   ├── offlinePriceStore.ts
+│   ├── offlineTransactionStore.ts
+│   └── offlineSyncStatus.ts
+├── peripherals/
+├── config/
+└── utils/
+```
+
+Rules:
+
+- API client and query client live in `core/api`.
+- Offline POS persistent stores live in `core/offline`.
+- Scanner/printer/cash drawer boundaries live in `core/peripherals`.
+
+---
+
+## `features/`
+
+Feature implementation area.
+
+```text
+features/
+├── auth/
+├── products/
+│   ├── api/
+│   ├── components/
+│   ├── hooks/
+│   ├── services/
+│   ├── types/
+│   └── index.ts
+├── cart/
+├── sales/
+├── payments/
+├── customers/
+├── discounts/
+├── returns/
+├── inventory/
+├── receipts/
+└── config/
+```
+
+Rules:
+
+- Feature API calls and TanStack Query hooks stay inside `features/[feature]/api`.
+- Feature-specific UI stays inside `features/[feature]/components`.
+- Do not put feature server data into Zustand.
+
+---
+
+## `shells/`
+
+POS screen composition area.
+
+```text
+shells/
+├── POSHeaderShell/
+├── ProductGridShell/
+├── CartShell/
+├── PaymentShell/
+├── CustomerShell/
+├── DiscountShell/
+├── ReturnShell/
+├── TillSessionShell/
+├── NotificationShell/
+└── ReceiptShell/
+```
+
+Use for POS layout sections and high-level screen composition.
+
+---
+
+## `pages/`
+
+Route-level pages.
+
+```text
+pages/
+├── LoginPage.tsx
+├── OutletSelectPage.tsx
+├── TillOpenPage.tsx
+├── POSPage.tsx
+├── PaymentPage.tsx
+├── ReturnPage.tsx
+├── TillClosePage.tsx
+└── ManagerDashboardPage.tsx
+```
+
+Pages should compose features and shells. Avoid business logic-heavy pages.
+
+---
+
+## `state/`
+
+Zustand stores for local workflow/UI state.
+
+```text
+state/
+├── app.store.ts
+├── session.store.ts
+├── till.store.ts
+├── cart.store.ts
+├── ui.store.ts
+├── offline.store.ts
+└── cart.orchestrator.ts
+```
+
+Rules:
+
+- Use Zustand for local workflow state.
+- Do not store server-owned lists here.
+- Do not store offline transaction queue here if it must persist; use `core/offline`.
+
+---
+
+## `shared-kernel/`
+
+Reusable business calculation helpers.
+
+```text
+shared-kernel/
+├── money/
+├── tax/
+├── pricing-engine/
+├── receipt-engine/
+└── invoice-engine/
+```
+
+Use only for reusable deterministic logic.
+
+Backend remains final authority for business validation.
+
+---
+
+## Checklist
+
+- [ ] Server state is in TanStack Query.
+- [ ] Offline POS persistent data is in `core/offline`.
+- [ ] Zustand stores only local workflow state.
+- [ ] POS shell remains fast and touchscreen-friendly.
+- [ ] Peripherals stay behind `core/peripherals`.

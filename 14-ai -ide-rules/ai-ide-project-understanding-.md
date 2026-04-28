@@ -194,3 +194,4 @@ The AI assistant should not start implementation until the user gives a specific
 This file is the AI IDE’s project understanding entry guide.
 
 It helps the AI assistant understand the system direction before implementation without forcing it to read the full 2nd Brain.
+

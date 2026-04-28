@@ -1,96 +1,185 @@
 ---
 title: "EF Core Implementation Notes"
-owner: "Architecture / Data"
-status: "draft"
-last_reviewed: "2026-04-25"
-project: "Unified E-POS + E-Commerce"
-stack: ".NET Web API, Clean Architecture, React TypeScript, Tailwind CSS, TanStack Query, Zustand, PostgreSQL, EF Core"
-source_documents:
-  - "Updated BRD / Scope Document"
-  - "Schema Design Document"
-  - "Backend Architecture Document"
-  - "Frontend Architecture Document"
+folder: "03-data/"
+document_type: "data-guide"
+status: "active"
+owner: "backend-team"
+last_reviewed: "2026-04-27"
 tags:
-  - "ef-core"
-  - "backend"
-  - "clean-architecture"
+  - data
+  - ef-core
+  - postgresql
+  - schema
+  - caching
 ---
 
 # EF Core Implementation Notes
 
 ## Purpose
 
-This file guides EF Core implementation for the uploaded schema.
-It keeps the database implementation aligned with .NET Web API Clean Architecture.
+This file explains how EF Core should support the PostgreSQL schema for the Unified E-POS + E-Commerce platform.
 
-## Clean Architecture placement
+It also explains how PostgreSQL-backed distributed cache storage should be treated when caching is added.
 
-| Concern | Recommended layer |
+---
+
+## Related Documents
+
+| Document | Why to Read |
 |---|---|
-| Entity models | Domain or Infrastructure mapping model, depending on final architecture decision. |
-| DbContext | Infrastructure / Persistence. |
-| EF configurations | Infrastructure / Persistence / Configurations. |
-| Repository implementations | Infrastructure. |
-| Repository interfaces | Application common interfaces. |
-| Business workflows | Application services/use cases. |
-| Pure business rules | Domain. |
-| Controllers and request models | API layer. |
+| [Database Overview](./database-overview.md) | Understand the full data model direction. |
+| [Schema Principles](./schema-principles.md) | Understand schema rules. |
+| [Tenant Consistency Rules](./tenant-consistency-rules.md) | Understand tenant validation. |
+| [Indexing Strategy](./indexing-strategy.md) | Understand important indexes. |
+| [Backend Caching Strategy](../05-backend/caching-strategy.md) | Understand cache storage rules. |
 
-## DbContext rules
+---
 
-- Use one application DbContext for the unified commerce database unless a future architecture decision splits bounded contexts.
-- Apply tenant filters carefully; never hide the need for explicit tenant validation in write flows.
-- Use transactions for workflows that update documents, payments, inventory, and audit together.
-- Use PostgreSQL-specific mappings for `jsonb`, `citext`, partial indexes, and numeric precision.
+## EF Core Role
 
-## Mapping checklist
+EF Core maps the application domain and persistence model to PostgreSQL.
 
-- [ ] UUID primary keys mapped consistently.
-- [ ] `numeric(12,2)` mapped for money.
-- [ ] `numeric(14,3)` mapped for quantities.
-- [ ] `numeric(7,4)` mapped for tax rates.
-- [ ] `citext` handled for email normalization where used.
-- [ ] JSONB columns mapped for payloads and settings.
-- [ ] Partial unique indexes configured for nullable unique rules.
-- [ ] Check constraints added for status/type values where practical.
-- [ ] All tenant-owned queries include tenant scope.
+EF Core must support:
 
-## Examples of important EF rules
+- tenant-scoped records,
+- same-tenant relationship validation,
+- normalized catalog/product/inventory/payment/return schema,
+- migrations,
+- indexes,
+- constraints,
+- technical cache table only when required.
 
-| Schema rule | EF/Core implementation concern |
-|---|---|
-| `UNIQUE (tenant_id, normalized_email)` | Configure tenant-scoped unique index with nullable filter. |
-| `UNIQUE (till_id) WHERE status = open` | Use PostgreSQL partial unique index. |
-| `quantity` positive in `stock_movements` | Add check constraint and domain/application validation. |
-| `tenant_settings.scope` target rule | Validate scope-specific fields before saving. |
-| `returns` one source only | Enforce one of sale/order in service and database check. |
+---
 
-## Query pattern
+## Tenant-Scoped Entity Rules
 
-Application services should pass tenant context into repository calls.
+Tenant-owned entities must include tenant context where required by schema.
 
-```csharp
-await productsRepository.GetByIdAsync(tenantId, productId, cancellationToken);
+Examples:
+
+- `products`
+- `product_variants`
+- `categories`
+- `inventory_balances`
+- `sales`
+- `orders`
+- `payments`
+- `returns`
+- `feature_flags`
+- `tenant_settings`
+
+Rules:
+
+- Do not query tenant-scoped entities without tenant filter.
+- Do not allow cross-tenant FK references.
+- Enforce same-tenant validation in Application layer and database where practical.
+
+---
+
+## Variant-Level Rule
+
+Feature implementation must respect the schema rule that sellable flows operate on `variant_id`.
+
+This affects:
+
+- pricing,
+- stock,
+- cart items,
+- POS sale lines,
+- E-Commerce order items,
+- returns and exchange lines.
+
+Do not attach sale/order/cart lines directly to product master when schema requires variant.
+
+---
+
+## Inventory Rule
+
+Inventory uses:
+
+```text
+stock_movements = authoritative ledger
+inventory_balances = projection/current view
 ```
 
-Avoid repository methods that load tenant-owned records by ID only.
+Rules:
 
-## Transaction boundaries
+- Do not store negative stock movement quantities.
+- Movement type determines direction.
+- Do not use cache as final source for stock-affecting decisions.
+- Use transaction boundaries for stock-affecting writes.
 
-Use explicit transactions for:
+---
 
-- POS checkout completion
-- E-Commerce order placement
-- payment capture and allocation
-- return refund creation
-- exchange difference payment/refund
-- stock transfer posting
-- stocktake posting
-- offline transaction sync apply
+## PostgreSQL Cache Table Rule
 
-## Related files
+If PostgreSQL distributed cache requires a physical table, treat it as technical infrastructure storage.
 
-- [migration-strategy.md](migration-strategy.md)
-- [indexing-strategy.md](indexing-strategy.md)
-- [offline-sync-data-model.md](offline-sync-data-model.md)
-- [../05-backend/clean-architecture-rules.md](../05-backend/clean-architecture-rules.md)
+Allowed:
+
+```text
+distributed_cache
+```
+
+Not allowed:
+
+```text
+product_cache
+price_cache
+inventory_cache
+permission_cache
+tenant_settings_cache
+```
+
+Rules:
+
+- The cache table is not a business entity.
+- Do not add cache tables per module.
+- Do not model cache records as domain entities.
+- Do not connect business FKs to the cache table.
+- Cache keys must include tenant context for tenant-scoped data.
+- Cache can expire, be invalidated, or be unavailable; business logic must still work.
+
+---
+
+## Migration Rules
+
+Create EF Core migrations only when schema changes are required.
+
+Migration may be needed for:
+
+- new business entity,
+- new required column,
+- new FK/index/constraint,
+- provider-required distributed cache table.
+
+Migration should not be used to hide business logic bugs.
+
+---
+
+## Configuration Rules
+
+EF Core configurations should define:
+
+- table names,
+- primary keys,
+- foreign keys,
+- indexes,
+- uniqueness rules,
+- decimal precision,
+- enum/reference constraints where applicable.
+
+Keep configurations in Infrastructure persistence.
+
+---
+
+## Checklist
+
+- [ ] Tenant-scoped entity has tenant handling.
+- [ ] Same-tenant references are protected.
+- [ ] Variant-level references are used where required.
+- [ ] Inventory ledger/projection rules are respected.
+- [ ] Payment/return/exchange relationships follow schema.
+- [ ] Cache table is technical only if added.
+- [ ] Business cache tables are not created.
+- [ ] Migrations are intentional and reviewable.

@@ -4,167 +4,127 @@ folder: "07-modules/catalog/features/product-pricing/"
 template_type: "feature-spec"
 status: "draft"
 owner: "product-engineering"
-last_reviewed: "2026-04-26"
-tags: [feature-spec, catalog, unified-commerce, e-pos, ecommerce, multi-tenant]
+last_reviewed: "2026-04-27"
+tags: [feature-spec, catalog, postgresql-cache, unified-commerce, e-pos, ecommerce, multi-tenant]
 ---
 # Product Pricing Feature Specification
-
 ## 1. Purpose
-Define how **Product Pricing** works inside the Catalog module of the Unified E-POS + E-Commerce platform.
-This feature must support shared POS and E-Commerce catalog use while preserving tenant isolation, configurable feature access, and uploaded schema rules.
+Manage price lists and price list items used by POS and E-Commerce at variant level.
 
+This feature must follow tenant isolation, configurable feature access, Catalog schema rules, and backend PostgreSQL caching rules where applicable.
 ## 2. Related Documents
-Read these before implementation or AI IDE code generation:
 - [Product Scope](../../../../01-product/project-scope.md)
 - [System Overview](../../../../02-architecture/system-overview.md)
 - [Tenancy Model](../../../../02-architecture/tenancy-model.md)
+- [Role Permission Capability Model](../../../../02-architecture/role-permission-capability-model.md)
 - [Product Catalog Entities](../../../../03-data/entities/product-catalog-entities.md)
 - [API Overview](../../../../04-api/api-overview.md)
 - [Backend Overview](../../../../05-backend/backend-overview.md)
+- [Backend Caching Strategy](../../../../05-backend/caching-strategy.md)
 - [Frontend Overview](../../../../06-frontend/frontend-overview.md)
 - [Feature History](./feature-history.md)
-
 ## 3. Problem Statement
-- POS and E-Commerce need controlled pricing by channel, date range, currency, priority, and optional outlet override.
-- Incorrect pricing causes cashier errors, order mismatch, refund disputes, and reporting issues.
-- Pricing must resolve at variant level, not product master level.
-
+Checkout and storefront need fast tenant/channel/outlet-aware price resolution.
 ## 4. Scope
-### 4.1 In Scope
-- [ ] Create and edit tenant price lists.
-- [ ] Maintain price list channel, currency, active state, priority, and date range.
-- [ ] Create variant-level price list items.
-- [ ] Support optional outlet-specific price override.
-### 4.2 Out of Scope
-- [ ] Discount approval and coupon logic.
-- [ ] Tax rate management.
-- [ ] Payment collection.
-Scope rule: do not add unrelated modules, unapproved Phase 2 AI vision features, or behaviour that bypasses tenant/permission/feature checks.
-
+### In Scope
+- Document and implement only this Catalog feature behaviour.
+- Enforce tenant, permission, feature access, and schema rules.
+- Apply PostgreSQL cache rules only where the feature uses read caching.
+### Out of Scope
+- Unapproved Phase 2 AI vision features.
+- Cross-tenant/global catalog behaviour.
+- Unrelated modules or implementation code inside documentation.
 ## 5. Actors and Permissions
-- **Tenant Admin / Catalog Staff:** `catalog.price.create, catalog.price.update, catalog.price.read` — Maintains tenant price lists and price list items.
-- **Manager:** `catalog.price.read/update where allowed` — Reviews or changes outlet/channel prices where permitted.
-- **Cashier:** `catalog.price.read` — Uses resolved POS price during billing.
-- **E-Commerce Customer:** `catalog.price.read-public` — Views resolved online price.
-Access rules:
+Required permissions:
+- `catalog.pricing.manage`
+- `catalog.pricing.read-pos`
+- `catalog.pricing.read-public`
+
+Rules:
 - Permission family: `catalog.*`
-- Feature capability / flag: `catalog.product_pricing`
-- Scope: tenant; outlet/channel only when required.
-- Backend authorization required: **Yes**
-- Frontend visibility is not authorization; backend checks are mandatory.
-
+- Tenant role permissions are configurable per customer/tenant.
+- Feature access is Platform Admin assigned and tenant-configured.
+- Backend authorization is mandatory; frontend visibility is not authorization.
 ## 6. Business Rules
-Shared rules:
-- Tenant-scoped catalog records must belong to the active tenant.
-- Platform admin identity must not mix with tenant staff identity.
-- Staff users are tenant-bound.
-- Default role permissions may exist, but role/feature access must be configurable per customer/tenant.
-- Pricing, stock, cart, sale, and order flows use `variant_id` where applicable.
-- Sensitive catalog changes must be audit-visible.
-Feature-specific rules:
-1. Price lists are tenant-scoped.
-2. Price list channel is pos, ecommerce, or both.
-3. Price list items reference variant_id.
-4. A price list item may have a tenant-wide variant price or an outlet-specific override.
-5. Base list_price is required; sale_price is optional.
-6. Resolved prices must be frozen into sale/cart/order line pricing snapshots.
+Price list is tenant-scoped; channel is pos/ecommerce/both; price list items operate on variant_id; outlet override uniqueness is respected.
 
+Caching:
+- Yes. Cache resolved price with short TTL using tenant/channel/outlet/variant key.
+- Invalidate price resolution cache after price list or price item changes.
 ## 7. User Workflow
-### 7.1 Main Success Flow
-1. Authorized user opens pricing management.
-2. User creates or edits price list configuration.
-3. User adds variant prices and optional outlet overrides.
-4. System validates tenant ownership, variant reference, date range, currency, and uniqueness rules.
-5. System makes active prices available to POS and E-Commerce price resolution.
-### 7.2 Alternate / Error Flows
-| Case / Error | Expected Behaviour |
-|---|---|
-| Missing permission | UI may hide action; backend rejects request. |
-| Feature disabled | Show feature-not-enabled message. |
-| Tenant mismatch | Reject request and log where security-relevant. |
-| Duplicate value | Show validation error and request correction. |
-```text
-Actor -> Catalog action -> Tenant/permission validation -> Business validation -> Save/read result
-```
-
+1. User opens the feature from Catalog UI, POS, E-Commerce, or API.
+2. Frontend sends tenant-aware request.
+3. Backend validates JWT, tenant, permission, and feature access.
+4. Application service applies business rules.
+5. Repository reads/writes PostgreSQL.
+6. If cache is used, backend reads or invalidates tenant-safe cache.
+7. API returns DTO response, not EF Core entity.
 ## 8. Validation Rules
-Common validations: required fields; tenant ownership; backend permission check; backend feature access check; Application-layer workflow consistency.
-Feature-specific validations:
-- [ ] Currency is required and should match supported tenant currency behaviour.
-- [ ] Channel must be pos, ecommerce, or both.
-- [ ] Variant must belong to same tenant as price list.
-- [ ] Tenant-wide price item must be unique by price_list_id and variant_id when outlet_id is null.
-- [ ] Outlet override must be unique by price_list_id, variant_id, and outlet_id.
-- [ ] Sale price should not be treated as final discount history; use pricing snapshot in transactions.
-
+- [ ] Tenant context is required.
+- [ ] Same-tenant relationships are enforced.
+- [ ] Permission and feature access are checked in backend.
+- [ ] Feature-specific identifiers, codes, slugs, SKU, barcode, or references are validated where applicable.
+- [ ] Cache keys include `tenant_id` when cache is used.
+- [ ] Cache invalidation is defined for write operations.
 ## 9. Data Model Impact
-| Entity/Table | C | R | U | D | Notes |
-|---|---|---|---|---|---|
-| price_lists | Y | Y | Y | N | Named price sets by channel/date/priority. |
-| price_list_items | Y | Y | Y | Y | Variant-level pricing rows. |
-| product_variants | N | Y | N | N | Variant being priced. |
-| outlets | N | Y | N | N | Optional outlet override reference. |
-| sale_lines | N | Y | N | N | Frozen pricing snapshot consumer. |
-| order_items | N | Y | N | N | Frozen pricing snapshot consumer. |
-Data rules: enforce same-tenant relationships, do not expose EF Core entities directly, use `variant_id` where required, and keep platform admin identity separate from tenant users.
-Migration required: `No`, unless the uploaded schema changes.
+| Entity / Table | Touched? | Notes |
+|---|---:|---|
+| `price_lists` | Yes | Follow schema and tenant rules. |
+| `price_list_items` | Yes | Follow schema and tenant rules. |
+| `product_variants` | Yes | Follow schema and tenant rules. |
+| `products` | Yes | Follow schema and tenant rules. |
+| `tax_rates` | Yes | Follow schema and tenant rules. |
+| `tax_classes` | Yes | Follow schema and tenant rules. |
 
+Rules:
+- Do not create business cache tables such as `product-pricing_cache`.
+- Use only the technical PostgreSQL distributed cache table if the cache provider requires it.
+- Use `variant_id` where product, stock, cart, sale, or order flows require it.
+- Migration required: `No`, unless schema changes are separately approved.
 ## 10. API Impact
-| API Area | Endpoint / Action | Notes |
-|---|---|---|
-| Create | POST /api/v1/catalog/price-lists | Create price list. |
-| Read | GET /api/v1/catalog/price-lists/{id} | Read price list. |
-| Update | PUT/PATCH /api/v1/catalog/price-lists/{id} | Update price list. |
-| Price Item | POST /api/v1/catalog/price-lists/{id}/items | Add/update variant price. |
-| Resolve | GET /api/v1/catalog/prices/resolve | Resolve price by variant/channel/outlet. |
-API rules: resolve tenant context safely, separate Platform Admin APIs from Tenant APIs, use JWT where required, enforce RBAC/feature access in backend, and use idempotency only for retried or sensitive writes.
+API actions must resolve tenant context before cache key creation.
 
+| API Concern | Rule |
+|---|---|
+| Auth | JWT/RBAC required where protected. |
+| Feature access | Backend checks before returning data. |
+| Cache | Cached responses must not bypass tenant or permission checks. |
+| Error | Use standard error contract. |
 ## 11. Backend Impact
-- **API / Presentation:** controller action, request model, response model, route.
-- **Application:** service method, DTO, validator, interface, workflow validation.
-- **Domain:** pure catalog entity rules where needed.
-- **Infrastructure:** EF Core repository, configuration, persistence, and unit of work.
-Rules: do not use CQRS; keep controllers thin; use Service Pattern and Repository Pattern.
-
+- API layer owns controller/request/response only.
+- Application owns workflow, validation, DTOs, and cache interface usage.
+- Domain stays pure and has no cache dependency.
+- Infrastructure owns EF Core repositories and PostgreSQL cache implementation.
+- Do not use CQRS; use Service Pattern and Repository Pattern.
 ## 12. Frontend Impact
-- `features/catalog/api/`: API calls and TanStack Query hooks.
-- `features/catalog/components/`: feature forms, tables, selectors, and review UI.
-- `features/catalog/hooks/`: feature workflow hooks.
-- `pages/`: admin/catalog page entry if needed.
-- `shells/`: POS shell impact only when cashier lookup/display is affected.
-- `state/`: Zustand only for local workflow state, not server state.
-- `core/offline/`: read/cache impact only when offline POS depends on this data.
-Rules: use TanStack Query for server state; backend remains final authority.
-
+- Use `features/catalog/api/` for API functions and TanStack Query hooks.
+- Use `features/catalog/components/` for feature UI.
+- Use Zustand only for local workflow state.
+- Backend remains final authority.
+- POS-related UI must remain fast, barcode-first, and touchscreen-friendly.
 ## 13. Offline / Sync Impact
-Read/sync impact. Offline POS must use cached active POS/both price data and store pricing snapshot in queued transactions. Pricing edits are not offline cashier actions.
 | Item | Rule |
 |---|---|
-| Offline action allowed? | Feature-specific; cashier writes must not bypass backend validation. |
-| Queue required? | Only if creating POS offline transaction data. |
-| Sync order important? | Yes where sales, pricing snapshot, or stock-facing data is involved. |
-| Idempotency key required? | Yes for retried writes or synced transaction actions. |
-| Conflict possible? | Yes where cached catalog data differs from server state. |
-| Audit required? | Required for sensitive changes and conflict decisions. |
-
+| Offline impact | Read support only unless POS offline flow exists. |
+| Queue required | No for normal catalog management. |
+| Conflict | Backend validates synced POS data again. |
+| Cache relation | Offline local cache and backend PostgreSQL cache are different concerns. |
 ## 14. Audit and Reporting Impact
-Audit needs:
-- Price list activation/inactivation.
-- List price and sale price changes.
-- Outlet-specific override changes.
-Reporting impact is usually indirect through transaction lines, pricing snapshots, inventory visibility, or offline sync reports.
-
+| Area | Required? | Notes |
+|---|---:|---|
+| Audit log | Yes | Required for create/update/archive or sensitive catalog changes. |
+| Reporting | Feature-specific | Only where visibility, pricing, or sales behaviour is affected. |
+| Cache trace | Optional | Useful for debugging invalidation. |
 ## 15. Acceptance Checklist
-- [ ] Purpose, scope, and out-of-scope are clear.
-- [ ] Related documents are linked.
-- [ ] Actor permissions and feature access are defined.
-- [ ] Tenant isolation impact is documented.
-- [ ] Data model, API, backend, and frontend impacts are documented.
-- [ ] Offline/sync and audit/reporting impacts are documented.
-- [ ] Validation rules are testable.
-- [ ] No unrelated modules or Phase 2 features are included.
-
+- [ ] Related docs are linked.
+- [ ] Tenant isolation is documented.
+- [ ] Permission and feature access rules are documented.
+- [ ] Data/API/backend/frontend impact is clear.
+- [ ] Cache key includes tenant context if caching is used.
+- [ ] Cache invalidation is defined where writes affect cached data.
+- [ ] No business cache table is introduced.
+- [ ] No unrelated module is added.
 ## 16. Open Questions
 | Question | Owner | Needed Before |
 |---|---|---|
-|  |  |  |
+| Does this feature require outlet/channel-specific cache key? | Backend | Implementation |
