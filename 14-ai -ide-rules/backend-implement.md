@@ -69,6 +69,8 @@ Do not use this file to write new feature documentation. For feature documentati
 
 Before implementing any backend feature, the AI IDE must check whether the related module feature documentation exists.
 
+read this : 
+
 Required feature folder:
 
 ```text

@@ -1,19 +1,16 @@
 ---
 title: Business Objectives
 owner: Product / Architecture
-status: draft
-last_reviewed: 2026-04-24
+status: active
+last_reviewed: 2026-04-30
 tags:
   - business-objectives
   - product
   - pos
   - ecommerce
-  - ai-onboarding
 source_documents:
-  - Updated BRD / Scope Document
-  - Schema Design Document
-  - Backend Architecture Document
-  - Frontend Architecture Document
+  - Unified_Commerce_Scope_V1.docx
+  - Unified_Commerce_Database_Design_final_V2.docx
 ---
 
 # Business Objectives
@@ -21,50 +18,54 @@ source_documents:
 ## Purpose
 
 This document defines the business outcomes the Unified E-POS + E-Commerce platform must support.
-Use it to check whether implementation decisions are aligned with the actual product goals.
 
 ## Primary Business Goal
 
 Provide one tenant-isolated SaaS platform that allows retailers to manage physical store operations and online sales without maintaining disconnected systems.
-The platform must reduce manual work, improve stock accuracy, speed up billing, support online orders, and allow each tenant to configure its own operational model.
+The platform must reduce manual work, improve stock accuracy, enforce accurate tax, reconcile cash at every shift, speed up billing, support online orders, and allow each tenant to configure its own operational model.
 
 ## Objective Summary
 
 | Objective | Implementation Meaning |
 |---|---|
-| Unify POS and E-Commerce | Use shared foundations for catalog, stock, pricing, customers, payments, returns, discounts, reports, and configuration. |
-| Reduce onboarding effort | Support AI-assisted product onboarding and bulk customer import with preview, validation, deduplication, and audit visibility. |
-| Protect tenant data | Enforce tenant boundaries in schema, backend services, APIs, frontend state, reports, sync, and configuration. |
+| Unify POS and E-Commerce | Use shared foundations for catalog, stock, pricing, customers, payments, returns, discounts, loyalty, reports, and configuration. |
+| Reduce onboarding effort | Support CSV/Excel product and customer import with preview, validation, deduplication, and audit visibility. Phase 2: AI-assisted PDF/image extraction. |
+| Protect tenant data | Enforce tenant boundaries in schema, backend, APIs, frontend state, reports, sync, and configuration. |
 | Speed up retail checkout | Build POS around scan/search, quick cart updates, always-visible totals, and simple payment flow. |
-| Keep POS running offline | Support offline billing, local queueing, automatic sync, conflict handling, and visible sync state. |
+| Accurate cash reconciliation | Support opening cash, cash-in/out, denomination count, expected vs counted cash, variance, and shift close. |
+| Enforce correct tax | Use tax classes, inclusive/exclusive pricing, rounding rules, and correct refund tax reversal. |
+| Keep POS running offline | Support offline billing, typed offline queueing, automatic sync, conflict handling, and visible sync state. |
 | Support flexible customer operations | Let platform admin assign feature capabilities and tenant configure feature behavior and role access. |
+| Support loyalty and engagement | Enable loyalty programs, membership tiers, wishlists, and moderated product reviews. |
 | Prepare for SaaS growth | Support POS-only, E-Commerce-only, and hybrid tenants with multi-outlet readiness. |
 
 ## Business Objective 1: One Unified Commerce Platform
 
 The platform must remove duplicate operational work between store sales and online sales.
-Products, variants, prices, stock, customer records, payments, returns, exchanges, and reports should be managed through shared foundations instead of separate disconnected systems.
+Products, variants, prices, stock, customer records, payments, returns, exchanges, loyalty, and reports should be managed through shared foundations.
 
 Implementation checks:
 
 - POS sale lines, carts, and order items must operate at sellable `variant_id` level.
 - E-Commerce must reuse catalog, pricing, inventory, payment, and customer foundations.
-- Reporting must support outlet and channel views without splitting the business data model into unrelated systems.
+- Tax must be consistent across POS and E-Commerce using the same tax class rules.
+- Reporting must support outlet and channel views without splitting the business data model.
 
 ## Business Objective 2: Faster Product and Customer Onboarding
 
-Retailers often already have product and customer data in Excel, CSV, invoices, labels, images, supplier pages, or existing records.
-The platform must reduce manual entry by supporting AI-assisted product extraction and bulk customer import.
+Retailers already have product and customer data in Excel and CSV.
+Phase 1 must support CSV/Excel import as the core onboarding method.
+Phase 2 will add AI-assisted extraction from PDF invoices, images, and camera captures.
 
-Required onboarding behavior:
+Required Phase 1 onboarding behavior:
 
 | Area | Required Support |
 |---|---|
-| Product import | Excel, CSV, PDF invoices, images, mobile camera capture, and web URL extraction. |
+| Product import | Excel and CSV import with field mapping and validation. |
 | Customer import | Excel and CSV import with required name and mobile number. |
-| Validation | Detect missing, invalid, low-confidence, or inconsistent records before saving. |
+| Validation | Detect missing, invalid, or inconsistent records before saving. |
 | Deduplication | Detect duplicate products and customers using configured matching rules. |
-| Review | User must confirm extracted or imported records before committing. |
+| Review | User must confirm records before committing. |
 | Audit | Corrections, deduplication decisions, and import outcomes must be traceable. |
 
 ## Business Objective 3: Reliable Front-Counter POS
@@ -74,81 +75,111 @@ It must prioritize billing speed, clear totals, scan-first entry, large touch ta
 
 Implementation checks:
 
-- Search/scan must be a primary POS action, not a secondary filter.
+- Search/scan must be a primary POS action.
 - Cart total and amount payable must remain visible during checkout.
-- Payment flow must support cash, card, QR, digital wallet where enabled, and split payment where subscribed/enabled.
+- Payment flow must support cash, card, QR, digital wallet where enabled, and split payment.
 - Hold, recall, receipt, return, and exchange flows must be operationally clear.
+- Void, cancel, and price override must be permission-controlled and audited.
 
-## Business Objective 4: Offline-First POS Continuity
+## Business Objective 4: Cash Drawer Accuracy
+
+Real POS operations require controlled cash management at every cashier shift.
+
+Required cash drawer behavior:
+
+1. Opening cash is recorded at shift start.
+2. Cash-in and cash-out movements are recorded with reason and actor.
+3. At shift close, cashier enters counted cash by denomination.
+4. System calculates expected cash and variance.
+5. Manager approves or reviews variance above configured threshold.
+6. Shift and cash report is generated and auditable.
+
+## Business Objective 5: Tax Correctness
+
+Every taxable transaction must calculate tax consistently.
+
+Required tax behavior:
+
+1. Every product variant must be linked to a tax class.
+2. System must know whether listed price includes or excludes tax.
+3. Discount-before-tax and discount-after-tax behavior must be defined.
+4. Refunded tax must follow original sale/order tax calculation.
+5. Rounding must be consistent across POS, E-Commerce, receipt, and reports.
+6. Tax report must show totals by date, outlet, and channel.
+
+## Business Objective 6: Offline-First POS Continuity
 
 Retail stores cannot stop billing because the internet is unavailable.
-The POS must support local operation for core billing, queue offline transactions, and sync automatically when connectivity returns.
 
 Required offline behavior:
 
-1. Cache active product catalog and pricing data locally.
+1. Cache active product catalog, pricing, and tax data locally.
 2. Allow item lookup, cart management, allowed payments, and receipt generation offline.
-3. Store transactions in a secure local queue.
+3. Store transactions in typed offline queues (`offline_sale_sync_queue`, `offline_payment_sync_queue`).
 4. Disable network-dependent payment methods with clear cashier feedback.
 5. Auto-sync queued transactions when internet returns.
-6. Show sync states such as pending, in progress, completed, and failed.
-7. Detect and log conflicts for manager review when needed.
+6. Show sync states: pending, in progress, completed, failed.
+7. Detect and log conflicts for manager review.
 
-## Business Objective 5: Tenant-Specific Control
+## Business Objective 7: Customer Engagement Foundation
 
-Each customer tenant may operate differently.
-The platform must support tenant-specific configuration for settings, themes, channels, outlets, feature behavior, and role permissions.
+The platform must support tenant-specific customer engagement features.
 
-Access control must not be implemented as fixed global role behavior.
-Default role rights may exist, but Platform Admin must be able to modify role rights and feature permissions per tenant/customer.
+Required engagement behavior:
 
-## Business Objective 6: Accurate Inventory and Stock Visibility
+| Feature | Behavior |
+|---|---|
+| Loyalty programs | Tenant-owned point earn/redeem rules with tier configuration. |
+| Membership | Customer membership record with current points projection. |
+| Wishlists | Customer-saved product variants for E-Commerce. |
+| Product reviews | Moderated reviews linked to product and optional order. |
+| OTP verification | Secure OTP issuance, attempt tracking, and abuse control. |
+
+## Business Objective 8: Accurate Inventory and Stock Visibility
 
 Stock correctness is central to both POS and E-Commerce.
-The system must maintain outlet-wise stock balances and an inventory movement history that explains how quantities changed.
 
 Implementation checks:
 
-- Inventory balance is a projection.
-- Stock movement records form the operational history.
-- Movements should cover sale out, return in, exchange out/in, reservation, release, adjustment, damage, transfer, and stocktake changes.
+- Inventory balance is a projection; stock movements are authoritative history.
+- Movements must cover sale out, return in, exchange, reservation, release, adjustment, damage, transfer, and stocktake.
 - Online order reservations must protect stock before fulfillment.
+- Reservation expiry must release stock automatically.
+- Channel allocations must be tracked separately from on-hand balances.
 
-## Business Objective 7: Auditable Sensitive Operations
+## Business Objective 9: Auditable Sensitive Operations
 
 The platform must make important decisions traceable.
-This applies especially to discounts, refunds, stock changes, imports, deduplication, offline conflict handling, feature changes, and role/permission changes.
 
-Audit-sensitive examples:
-
-| Action | Why It Must Be Traceable |
+| Action | Why Traceable |
 |---|---|
 | Discount approval | Prevent unauthorized price reduction. |
 | Refund payout | Track money leaving the business. |
+| Void/cancel sale | Explain cancelled transactions. |
 | Stock adjustment | Explain inventory differences. |
-| AI import correction | Preserve review decisions before product creation. |
-| Offline conflict resolution | Explain sync differences after outage. |
-| Feature access change | Explain why a user or role gained or lost capability. |
+| Cash movement | Reconcile cash drawer. |
+| OTP verification | Track authentication events. |
+| Loyalty adjustment | Prevent fraudulent point changes. |
+| Import correction | Preserve review decisions. |
+| Offline conflict resolution | Explain sync differences. |
+| Feature access change | Explain why a user/role gained or lost capability. |
 
 ## Success Indicators
 
 | Indicator | Expected Direction |
 |---|---|
-| Onboarding time | Reduced through AI extraction and customer import. |
+| Onboarding time | Reduced through CSV/Excel import and future AI extraction. |
 | POS checkout friction | Reduced through barcode-first and touchscreen-first workflows. |
+| Cash reconciliation errors | Reduced through structured denomination count and variance tracking. |
+| Tax calculation inconsistency | Eliminated through shared tax class rules. |
 | Stock mismatch | Reduced through shared inventory and movement ledger. |
 | Manual duplicate maintenance | Reduced through shared catalog and deduplication. |
-| Tenant configuration dependency on developers | Reduced through tenant settings, themes, feature flags, and role configuration. |
+| Tenant configuration developer dependency | Reduced through tenant settings, themes, feature flags, and role configuration. |
 | Offline downtime impact | Reduced through local queueing and auto sync. |
 
 ## Related Reading
 
-Read next:
-
 - [product-vision.md](./product-vision.md)
 - [project-scope.md](./project-scope.md)
-- [../07-modules/catalog/README.md](../07-modules/catalog/README.md)
-- [../07-modules/inventory/README.md](../07-modules/inventory/README.md)
-- [../07-modules/sales-pos/README.md](../07-modules/sales-pos/README.md)
-- [../07-modules/settings-configuration/README.md](../07-modules/settings-configuration/README.md)
-
+- [../02-architecture/system-overview.md](../02-architecture/system-overview.md)
+- [../03-data/database-overview.md](../03-data/database-overview.md)

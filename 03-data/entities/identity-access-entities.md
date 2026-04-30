@@ -1,79 +1,225 @@
 ---
-title: "Identity and Access Entities"
-owner: "Architecture / Data"
-status: "draft"
-last_reviewed: "2026-04-25"
-project: "Unified E-POS + E-Commerce"
-stack: ".NET Web API, Clean Architecture, React TypeScript, Tailwind CSS, TanStack Query, Zustand, PostgreSQL, EF Core"
-source_documents:
-  - "Updated BRD / Scope Document"
-  - "Schema Design Document"
-  - "Backend Architecture Document"
-  - "Frontend Architecture Document"
+title: Identity and Access Entities
+owner: Architecture / Data
+status: active
+last_reviewed: 2026-04-30
 tags:
-  - "entities"
-  - "schema"
-  - "data"
+  - database
+  - entities
+  - identity
+  - rbac
+  - roles
+  - permissions
+  - feature-access
+source_documents:
+  - Unified_Commerce_Database_Design_final_V2.docx
 ---
 
 # Identity and Access Entities
 
-## Purpose
+## Module
+2. Identity, RBAC and Feature Access
 
-Documents tenant-bound staff users, tenant/outlet roles, permissions, and role assignment tables.
+## Tables
+`users`, `roles`, `permissions`, `role_permissions`, `tenant_user_roles`, `outlet_user_roles`, `platform_features`, `tenant_feature_entitlements`, `role_feature_assignments`
 
-## Entities
+---
 
-### `users`
+## users
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id
-- **Important columns:** email, normalized_email, phone, normalized_phone, password_hash, full_name, status, last_login_at, created_at
-- **Key constraints/rules:** Unique `(tenant_id, normalized_email)` where not null; unique `(tenant_id, normalized_phone)` where not null; no `is_platform_admin`.
+**Purpose:** Tenant-bound staff user accounts.
 
-### `roles`
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. Staff are tenant-bound. |
+| email | citext | NOT NULL | Login email (unique inside tenant). |
+| password_hash | varchar(255) | NOT NULL | Hashed password only. |
+| full_name | varchar(200) | NOT NULL | Display name. |
+| phone | varchar(40) | NULL | Optional phone. |
+| status | varchar(30) | NOT NULL CHECK | `active`, `inactive`, `suspended`. |
+| last_login_at | timestamptz | NULL | Last successful login. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id
-- **Important columns:** code, name, scope, is_system, created_at
-- **Key constraints/rules:** Unique `(tenant_id, code)`; scope tenant/outlet only.
+**Rules:**
+- UNIQUE (tenant_id, email).
+- Staff users are strictly tenant-bound. Cannot be shared across tenants.
+- Platform admins use `platform_users`, not `users`.
 
-### `permissions`
+---
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** None
-- **Important columns:** code, name, module, description, is_system, created_at
-- **Key constraints/rules:** `code` unique; system-managed permission definitions.
+## roles
 
-### `role_permissions`
+**Purpose:** Tenant-owned role definitions.
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** role_id, permission_id
-- **Important columns:** created_at
-- **Key constraints/rules:** Unique `(role_id, permission_id)`.
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| code | varchar(60) | NOT NULL | Role code inside tenant. |
+| name | varchar(200) | NOT NULL | Display name. |
+| scope | varchar(30) | NOT NULL CHECK | `tenant`, `outlet`. |
+| is_system | boolean | NOT NULL DEFAULT false | True = default system role (read-only). |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
 
-### `tenant_user_roles`
+**Rules:**
+- UNIQUE (tenant_id, code).
+- System roles can be used as defaults, but tenants can define custom roles.
+- Role scope determines whether assignment is at tenant or outlet level.
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id, user_id, role_id, assigned_by
-- **Important columns:** assigned_at
-- **Key constraints/rules:** Unique `(tenant_id, user_id, role_id)`; assigned role must have scope tenant.
+---
 
-### `outlet_user_roles`
+## permissions
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id, outlet_id, user_id, role_id
-- **Important columns:** employee_code, assigned_at, relieved_at, is_primary_outlet
-- **Key constraints/rules:** Unique active `(outlet_id, user_id, role_id)`; assigned role must have scope outlet.
+**Purpose:** System-defined permission catalog by module and action.
 
-## Module rules
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| module | varchar(60) | NOT NULL | Module this permission belongs to (e.g., `pos`, `catalog`, `inventory`). |
+| code | varchar(100) | NOT NULL UNIQUE | Permission code (e.g., `pos.complete_sale`, `discount.approve`). |
+| label | varchar(200) | NOT NULL | Human-readable description. |
+| is_sensitive | boolean | NOT NULL DEFAULT false | True = requires audit logging when exercised. |
+| created_at | timestamptz | NOT NULL | Creation time. |
 
-- Staff users are tenant-bound and cannot work across tenants.
-- Default role rights are starting templates only; final permissions and feature access are tenant-configurable.
-- User, role, outlet, and tenant values must match during assignment.
+**Rules:**
+- Permission codes are system-defined and should not be invented ad-hoc.
+- Sensitive permissions trigger audit log on exercise.
+- Backend must validate permission on every request, not just frontend.
 
-## Related files
+### Default Permission Matrix
 
-- [../tenant-consistency-rules.md](../tenant-consistency-rules.md)
-- [tax-receipt-audit-configuration-entities.md](tax-receipt-audit-configuration-entities.md)
+| Role | Key Permissions |
+|---|---|
+| Platform Admin | All platform-level actions via `platform_users`. Not a tenant `role`. |
+| Tenant Admin | Full tenant configuration, catalog, pricing, user management, reports, settings. |
+| Store Manager | Approve discounts, void/cancel sales, approve cash movements, view reports, manage stock events. |
+| Cashier | Open till, complete sale, hold/recall sale, accept payment, print receipt, process return (configured). |
+| Inventory Staff | View and adjust stock, transfer stock, post stocktakes, import products (configured). |
+| E-Commerce Staff | Manage product listings, process online orders, manage fulfillment, view reports. |
+| Customer | View own orders, manage own cart, wishlist, reviews, loyalty points (not a staff role). |
+
+---
+
+## role_permissions
+
+**Purpose:** Links permissions to roles.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| role_id | uuid | NOT NULL FK | References `roles(id)`. |
+| permission_id | uuid | NOT NULL FK | References `permissions(id)`. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+
+**Rules:**
+- UNIQUE (tenant_id, role_id, permission_id).
+- Default role-permission sets can be seeded, but tenant must be able to modify.
+
+---
+
+## tenant_user_roles
+
+**Purpose:** Tenant-level role assignment for a staff user.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| user_id | uuid | NOT NULL FK | References `users(id)`. |
+| role_id | uuid | NOT NULL FK | References `roles(id)` (scope = `tenant`). |
+| assigned_at | timestamptz | NOT NULL | Assignment timestamp. |
+| assigned_by_id | uuid | NULL FK | References `users(id)`. |
+
+**Rules:**
+- UNIQUE (tenant_id, user_id, role_id).
+- Role scope must be `tenant`.
+
+---
+
+## outlet_user_roles
+
+**Purpose:** Outlet-level staff role assignment.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| outlet_id | uuid | NOT NULL FK | References `outlets(id)`. |
+| user_id | uuid | NOT NULL FK | References `users(id)`. |
+| role_id | uuid | NOT NULL FK | References `roles(id)` (scope = `outlet`). |
+| assigned_at | timestamptz | NOT NULL | Assignment timestamp. |
+| assigned_by_id | uuid | NULL FK | References `users(id)`. |
+
+**Rules:**
+- UNIQUE (tenant_id, outlet_id, user_id, role_id).
+- Role scope must be `outlet`.
+
+---
+
+## platform_features
+
+**Purpose:** System-defined feature capability catalog.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| code | varchar(100) | NOT NULL UNIQUE | Feature code (e.g., `split_payment`, `ai_onboarding`, `loyalty`). |
+| name | varchar(200) | NOT NULL | Display name. |
+| description | text | NULL | Feature description. |
+| is_active | boolean | NOT NULL DEFAULT true | Whether this feature is available in the platform. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+
+**Rules:**
+- Platform feature codes are system-defined.
+- Platform Admin assigns these to tenants via `tenant_feature_entitlements`.
+
+---
+
+## tenant_feature_entitlements
+
+**Purpose:** Records which platform features a tenant has been granted.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| platform_feature_id | uuid | NOT NULL FK | References `platform_features(id)`. |
+| is_enabled | boolean | NOT NULL DEFAULT true | Whether the feature is currently enabled for this tenant. |
+| granted_at | timestamptz | NOT NULL | When Platform Admin granted this feature. |
+| expires_at | timestamptz | NULL | Optional expiry. |
+| granted_by_id | uuid | NOT NULL FK | References `platform_users(id)`. |
+
+**Rules:**
+- UNIQUE (tenant_id, platform_feature_id).
+- Tenant cannot enable a feature not present in `tenant_feature_entitlements`.
+- Must be checked before `feature_flags` configuration is meaningful.
+
+---
+
+## role_feature_assignments
+
+**Purpose:** Links platform features to specific tenant roles, controlling which roles can access a feature.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| role_id | uuid | NOT NULL FK | References `roles(id)`. |
+| platform_feature_id | uuid | NOT NULL FK | References `platform_features(id)`. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+
+**Rules:**
+- UNIQUE (tenant_id, role_id, platform_feature_id).
+- Feature must be entitled to tenant before role assignment is meaningful.
+- Enables granular role-to-feature access control beyond simple permission codes.
+
+## Related Files
+
+- [platform-foundation-entities.md](platform-foundation-entities.md)
+- [otp-identity-entities.md](otp-identity-entities.md)
 - [../../02-architecture/role-permission-capability-model.md](../../02-architecture/role-permission-capability-model.md)
+- [../../07-modules/identity-access/](../../07-modules/identity-access/)

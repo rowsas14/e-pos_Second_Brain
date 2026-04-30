@@ -17,12 +17,12 @@ It is based on the uploaded backend architecture and aligned with the BRD and sc
 
 ## Backend Stack
 
-| Area | Technology |
-|---|---|
-| API | .NET Web API |
-| Architecture | Clean Architecture |
-| ORM | Entity Framework Core |
-| Database | PostgreSQL |
+| Area         | Technology             |
+| ------------ | ---------------------- |
+| API          | .NET Web API           |
+| Architecture | Clean Architecture     |
+| ORM          | Entity Framework Core  |
+| Database     | PostgreSQL             |
 | Module style | Feature-based grouping |
 
 ## Clean Architecture Shape

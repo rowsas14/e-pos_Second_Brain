@@ -17,12 +17,12 @@ It is based on the uploaded frontend architecture and the BRD requirement for fa
 
 ## Frontend Stack
 
-| Area | Technology |
-|---|---|
-| UI framework | React with TypeScript |
-| Styling | Tailwind CSS |
-| Server state | TanStack Query |
-| Client state | Zustand |
+| Area         | Technology                                                       |
+| ------------ | ---------------------------------------------------------------- |
+| UI framework | React with TypeScript                                            |
+| Styling      | Tailwind CSS                                                     |
+| Server state | TanStack Query                                                   |
+| Client state | Zustand                                                          |
 | POS concerns | Offline queue, scanner listener, printer bridge, till/cart state |
 
 ## Top-Level Structure

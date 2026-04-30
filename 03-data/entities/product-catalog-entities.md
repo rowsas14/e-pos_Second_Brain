@@ -1,151 +1,294 @@
 ---
-title: "Product and Catalog Entities"
-owner: "Architecture / Data"
-status: "draft"
-last_reviewed: "2026-04-25"
-project: "Unified E-POS + E-Commerce"
-stack: ".NET Web API, Clean Architecture, React TypeScript, Tailwind CSS, TanStack Query, Zustand, PostgreSQL, EF Core"
-source_documents:
-  - "Updated BRD / Scope Document"
-  - "Schema Design Document"
-  - "Backend Architecture Document"
-  - "Frontend Architecture Document"
+title: Product Catalog Entities
+owner: Architecture / Data
+status: active
+last_reviewed: 2026-04-30
 tags:
-  - "entities"
-  - "schema"
-  - "data"
+  - database
+  - entities
+  - catalog
+  - products
+  - attributes
+  - reviews
+source_documents:
+  - Unified_Commerce_Database_Design_final_V2.docx
 ---
- 
-# Product and Catalog Entities
 
-## Purpose
+# Product Catalog Entities
 
-Documents shared catalog entities used by POS and E-Commerce. Sellable flows must use product variants, not only product master records.
+## Module
+4. Catalog, Tax and Pricing
 
-## Entities
+## Tables
+`brands`, `suppliers`, `supplier_addresses`, `categories`, `tax_classes`, `tax_rates`, `tax_class_rates`, `return_policies`, `products`, `product_variants`, `product_attributes`, `attribute_values`, `attribute_templates`, `attribute_template_values`, `attribute_presets`, `attribute_preset_items`, `category_attributes`, `variant_attribute_values`, `product_suppliers`, `product_images`, `price_lists`, `price_list_items`, `product_reviews`
 
-### `brands`
+---
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id
-- **Important columns:** name, code, status
-- **Key constraints/rules:** Unique `(tenant_id, name)`; unique `(tenant_id, code)` where code is not null.
+## brands
 
-### `suppliers`
+**Purpose:** Tenant-owned product brand catalog.
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id
-- **Important columns:** name, contact_name, email, phone, status, created_at
-- **Key constraints/rules:** Tenant-owned supplier master.
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| name | varchar(200) | NOT NULL | Brand name. |
+| slug | varchar(200) | NULL | URL-friendly identifier for E-Commerce. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
 
-### `supplier_addresses`
+**Rules:** UNIQUE (tenant_id, name).
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id, supplier_id
-- **Important columns:** line1, line2, city, state, postal_code, country_code, is_primary
-- **Key constraints/rules:** At most one primary address per supplier.
+---
 
-### `categories`
+## suppliers
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id, parent_id
-- **Important columns:** name, slug, sort_order, is_active, created_at
-- **Key constraints/rules:** Unique `(tenant_id, slug)`; parent category must belong to same tenant.
+**Purpose:** Tenant-owned supplier directory.
 
-### `return_policy_types`
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| name | varchar(200) | NOT NULL | Supplier name. |
+| contact_name | varchar(200) | NULL | Contact person. |
+| email | varchar(200) | NULL | Supplier email. |
+| phone | varchar(60) | NULL | Supplier phone. |
+| status | varchar(30) | NOT NULL CHECK | `active`, `inactive`. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
 
-- **Primary key:** `id` smallint
-- **Foreign keys:** None
-- **Important columns:** code, name
-- **Key constraints/rules:** Reference codes: returnable, non_returnable, exchange_only, final_sale.
+---
 
-### `tax_classes`
+## categories
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id
-- **Important columns:** code, name, applies_to, is_active
-- **Key constraints/rules:** Unique `(tenant_id, code)`; maps products to tax behavior.
+**Purpose:** Tenant-owned hierarchical product categories.
 
-### `products`
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| parent_id | uuid | NULL FK | References `categories(id)` for nested hierarchy. |
+| name | varchar(200) | NOT NULL | Category name. |
+| slug | varchar(200) | NULL | URL-friendly name. |
+| is_active | boolean | NOT NULL DEFAULT true | Whether category is active. |
+| sort_order | int | NOT NULL DEFAULT 0 | Display order. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id, category_id, brand_id, tax_class_id, return_policy_type_id
-- **Important columns:** product_type, name, slug, descriptions, status, channel sellable flags, track_inventory, is_limited_edition
-- **Key constraints/rules:** Unique `(tenant_id, slug)`; product_type simple/variant_parent/bundle/service; status draft/active/archived.
+---
 
-### `product_variants`
+## tax_classes
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id, product_id
-- **Important columns:** sku, barcode, name, weight, purchase limits, variant_signature, status, created_at
-- **Key constraints/rules:** Unique `(tenant_id, sku)`; barcode unique where not null; every sellable product needs at least one active variant.
+**Purpose:** Product tax class definitions per tenant.
 
-### `product_attributes`
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| code | varchar(60) | NOT NULL | Unique code inside tenant. |
+| name | varchar(200) | NOT NULL | Display name. |
+| is_default | boolean | NOT NULL DEFAULT false | Default class for unclassified products. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id
-- **Important columns:** code, name, data_type, is_variant_defining, status
-- **Key constraints/rules:** Unique `(tenant_id, code)`; data_type text/number/boolean/select.
+---
 
-### `attribute_values`
+## products
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** attribute_id
-- **Important columns:** value_code, value_text, sort_order, is_active
-- **Key constraints/rules:** Unique `(attribute_id, value_code)`.
+**Purpose:** Product master record.
 
-### `category_attributes`
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| category_id | uuid | NULL FK | References `categories(id)`. |
+| brand_id | uuid | NULL FK | References `brands(id)`. |
+| name | varchar(500) | NOT NULL | Product name. |
+| description | text | NULL | Full description for E-Commerce. |
+| short_description | text | NULL | Short description. |
+| status | varchar(30) | NOT NULL CHECK | `draft`, `active`, `inactive`. |
+| is_pos_sellable | boolean | NOT NULL DEFAULT true | Whether product appears in POS. |
+| is_ecommerce_visible | boolean | NOT NULL DEFAULT false | Whether product is listed online. |
+| is_ecommerce_published | boolean | NOT NULL DEFAULT false | Whether product is published on E-Commerce storefront. |
+| return_policy_id | uuid | NULL FK | References `return_policies(id)`. |
+| slug | varchar(500) | NULL | URL-friendly identifier for E-Commerce. |
+| tax_class_id | uuid | NULL FK | References `tax_classes(id)`. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id, category_id, attribute_id
-- **Important columns:** is_required, sort_order, is_active
-- **Key constraints/rules:** Unique `(category_id, attribute_id)`; category and attribute tenant must match.
+**Rules:**
+- Sellable products must have at least one active variant.
+- E-Commerce products require images and description before publishing.
+- Return policy must be defined before return validation can be enforced.
 
-### `variant_attribute_values`
+---
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** variant_id, attribute_id, attribute_value_id
-- **Important columns:** selected value mapping
-- **Key constraints/rules:** Unique `(variant_id, attribute_id)`; selected value must belong to same attribute.
+## product_variants
 
-### `product_suppliers`
+**Purpose:** Sellable variant under a product. All transactions reference variant_id.
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id, product_id, supplier_id
-- **Important columns:** supplier_sku, purchase_price, lead_time_days, is_primary, status
-- **Key constraints/rules:** Unique `(product_id, supplier_id)`; at most one primary supplier per product.
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| product_id | uuid | NOT NULL FK | References `products(id)`. |
+| sku | varchar(200) | NOT NULL | Unique SKU inside tenant. |
+| barcode | varchar(200) | NULL | Barcode (unique inside tenant). |
+| name | varchar(500) | NULL | Variant display name override. |
+| status | varchar(30) | NOT NULL CHECK | `active`, `inactive`, `discontinued`. |
+| cost_price | numeric(18,2) | NULL | Purchase cost reference. |
+| is_pos_sellable | boolean | NOT NULL DEFAULT true | Inherits from product but can be overridden. |
+| is_ecommerce_visible | boolean | NOT NULL DEFAULT false | Inherits from product but can be overridden. |
+| weight_grams | int | NULL | Weight for delivery calculation. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
 
-### `product_images`
+**Rules:**
+- UNIQUE (tenant_id, sku).
+- UNIQUE (tenant_id, barcode) where barcode is not null.
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id, product_id, variant_id
-- **Important columns:** storage_key, alt_text, sort_order, is_primary, created_at
-- **Key constraints/rules:** At most one primary product-level and variant-level image per related object.
+---
 
-### `price_lists`
+## attribute_templates
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** tenant_id
-- **Important columns:** name, channel, currency, starts_at, ends_at, priority, is_active
-- **Key constraints/rules:** Channel pos/ecommerce/both.
+**Purpose:** Reusable attribute group templates (e.g., `Clothing Attributes`, `Electronics Attributes`).
 
-### `price_list_items`
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| name | varchar(200) | NOT NULL | Template name. |
+| description | text | NULL | Optional description. |
+| is_active | boolean | NOT NULL DEFAULT true | Whether this template is available. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
 
-- **Primary key:** `id` uuid
-- **Foreign keys:** price_list_id, variant_id, outlet_id
-- **Important columns:** list_price, sale_price
-- **Key constraints/rules:** Unique by price list and variant, with optional outlet override uniqueness.
+**Rules:** UNIQUE (tenant_id, name).
 
-## Module rules
+---
 
-- Catalog records are tenant-scoped where required.
-- POS and E-Commerce share catalog foundations.
-- Price, stock, cart, sale, and order flows operate at `variant_id` level.
-- Product images are required for storefront and product management use.
+## attribute_template_values
 
-## Related files
+**Purpose:** Attribute definitions inside a template.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| attribute_template_id | uuid | NOT NULL FK | References `attribute_templates(id)`. |
+| attribute_id | uuid | NOT NULL FK | References `product_attributes(id)`. |
+| is_required | boolean | NOT NULL DEFAULT false | Whether this attribute is required when template is applied. |
+| sort_order | int | NOT NULL DEFAULT 0 | Display order within template. |
+
+---
+
+## attribute_presets
+
+**Purpose:** Predefined attribute value combinations for fast product creation.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| name | varchar(200) | NOT NULL | Preset name. |
+| description | text | NULL | Optional description. |
+| is_active | boolean | NOT NULL DEFAULT true | Whether this preset is available. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+
+**Rules:** UNIQUE (tenant_id, name).
+
+---
+
+## attribute_preset_items
+
+**Purpose:** Attribute-value pairs within a preset.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| attribute_preset_id | uuid | NOT NULL FK | References `attribute_presets(id)`. |
+| attribute_id | uuid | NOT NULL FK | References `product_attributes(id)`. |
+| attribute_value_id | uuid | NOT NULL FK | References `attribute_values(id)`. |
+| sort_order | int | NOT NULL DEFAULT 0 | Display order. |
+
+---
+
+## product_reviews
+
+**Purpose:** Moderated customer product reviews linked to a product and optional order.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| product_id | uuid | NOT NULL FK | References `products(id)`. |
+| customer_id | uuid | NOT NULL FK | References `customers(id)`. |
+| order_item_id | uuid | NULL FK | References `order_items(id)`. Verified purchase link. |
+| rating | int | NOT NULL CHECK (1..5) | Star rating. |
+| title | varchar(300) | NULL | Review title. |
+| body | text | NULL | Review body. |
+| status | varchar(30) | NOT NULL CHECK | `pending`, `approved`, `rejected`. |
+| reviewed_at | timestamptz | NULL | When moderator reviewed. |
+| reviewed_by_id | uuid | NULL FK | References `users(id)`. |
+| created_at | timestamptz | NOT NULL | Review submission time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
+
+**Rules:**
+- UNIQUE (tenant_id, product_id, customer_id) to prevent duplicate reviews — enforce at application level.
+- Reviews must be in `approved` status to display on storefront.
+- Only reviews with `order_item_id` can be marked as verified purchase.
+
+---
+
+## price_lists
+
+**Purpose:** Named price lists for different sales contexts.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| name | varchar(200) | NOT NULL | Price list name. |
+| currency | char(3) | NOT NULL | ISO currency. |
+| channel | varchar(30) | NOT NULL CHECK | `pos`, `ecommerce`, `all`. |
+| is_tax_inclusive | boolean | NOT NULL DEFAULT true | Whether prices include tax. |
+| is_default | boolean | NOT NULL DEFAULT false | Default price list for channel. |
+| valid_from | date | NULL | Optional validity start. |
+| valid_until | date | NULL | Optional validity end. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
+
+**Rules:**
+- Price list ranges for the same channel must not overlap.
+- At most one default price list per channel.
+
+---
+
+## price_list_items
+
+**Purpose:** Variant prices within a price list.
+
+| Column | Type | Constraint | Note |
+|---|---|---|---|
+| id | uuid | PK | Primary key. |
+| tenant_id | uuid | NOT NULL FK | References `tenants(id)`. |
+| price_list_id | uuid | NOT NULL FK | References `price_lists(id)`. |
+| variant_id | uuid | NOT NULL FK | References `product_variants(id)`. |
+| price | numeric(18,2) | NOT NULL | Variant price in this list. |
+| sale_price | numeric(18,2) | NULL | Optional sale/promotional price. |
+| sale_starts_at | timestamptz | NULL | Sale price start time. |
+| sale_ends_at | timestamptz | NULL | Sale price end time. |
+| created_at | timestamptz | NOT NULL | Creation time. |
+| updated_at | timestamptz | NOT NULL | Last update time. |
+
+**Rules:**
+- UNIQUE (tenant_id, price_list_id, variant_id).
+- Sale price must be less than regular price when defined.
+
+## Related Files
 
 - [inventory-entities.md](inventory-entities.md)
-- [pos-sales-entities.md](pos-sales-entities.md)
 - [ecommerce-entities.md](ecommerce-entities.md)
-- [tax-receipt-audit-configuration-entities.md](tax-receipt-audit-configuration-entities.md)
+- [../../07-modules/catalog/](../../07-modules/catalog/)
+- [../../07-modules/tax/](../../07-modules/tax/)

@@ -4,21 +4,21 @@
     "type": "split",
     "children": [
       {
-        "id": "feeae5679307b639",
+        "id": "1bc4702e6133c179",
         "type": "tabs",
         "children": [
           {
-            "id": "0953990ee3a07ee9",
+            "id": "39e7251d76c47ecf",
             "type": "leaf",
             "state": {
               "type": "markdown",
               "state": {
-                "file": "01-product/project-scope.md",
+                "file": "07-modules/catalog/features/category-management/feature-spec.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "project-scope"
+              "title": "feature-spec"
             }
           }
         ]
@@ -78,7 +78,7 @@
       }
     ],
     "direction": "horizontal",
-    "width": 381.5
+    "width": 405.5
   },
   "right": {
     "id": "2b7502a82c6e6bd6",
@@ -183,43 +183,43 @@
       "bases:Create new base": false
     }
   },
-  "active": "0953990ee3a07ee9",
+  "active": "39e7251d76c47ecf",
   "lastOpenFiles": [
-    "14-ai -ide-rules/ai-ide-frontend-feature-implementation-guide.md",
-    "14-ai -ide-rules/frontend-page-ui-ux-gate-rule.md",
-    "prompt/prompt.md",
-    "14-ai -ide-rules/backend-implement.md",
-    "14-ai -ide-rules/ai-ide-frontend-feature-implementation-guide (1).md",
-    "14-ai -ide-rules/backend-implement1.md",
-    "14-ai -ide-rules/frontend-implement.md",
-    "14-ai -ide-rules/frontend-implement1.md",
-    "07-modules/products/features/product-grid-filter/feature-history.md",
-    "07-modules/products/features/product-grid-filter/feature-spec.md",
-    "07-modules/products/features/product-grid-filter",
-    "07-modules/products/features",
-    "07-modules/products",
-    "02-architecture/role-permission-capability-model.md",
-    "14-ai -ide-rules/ai-ide-bug-fix-workflow.md",
-    "01-product/project-scope.md",
-    "07-modules/identity-access/features/staff-authentication/feature-history.md",
-    "07-modules/identity-access/features/staff-authentication/feature-spec.md",
-    "07-modules/identity-access/features/staff-authentication",
-    "14-ai -ide-rules/coding-standard-gate-rule.md",
-    "05-backend/backend-implementation-checklist.md",
-    "06-frontend/frontend-implementation-checklist.md",
-    "06-frontend/frontend-coding-standards.md",
-    "05-backend/backend-coding-standards.md",
+    "07-modules/catalog/features/brand-management/feature-spec.md",
     "06-frontend/frontend-folder-structure.md",
-    "06-frontend/frontend-caching-rules.md",
-    "06-frontend/form-validation-rules.md",
-    "06-frontend/feature-access-ui-rules.md",
-    "06-frontend/epos-ui-ux-implementation-guide.md",
-    "03-data/entities/product-catalog-entities.md",
-    "07-modules/catalog/features/product-image-upload",
-    "07-modules/catalog/features/product-channel-availability",
-    "07-modules/catalog/features/product-attribute-management",
-    "07-modules/catalog/features/category-management",
-    "07-modules/identity-access/features/role-permission-dummy-model",
-    "07-modules/identity-access/features/tenant-outlet-context"
+    "07-modules/customers/features/customer-addresses/feature-spec.md",
+    "07-modules/catalog/features/product-image-upload/feature-spec.md",
+    "07-modules/catalog/features/catalog-search/feature-spec.md",
+    "07-modules/memberships/features/customer-memberships/feature-spec.md",
+    "05-backend/authentication-authorization.md",
+    "05-backend/mapping-rules.md",
+    "05-backend/feature-access-handling.md",
+    "05-backend/dto-handling.md",
+    "05-backend/clean-architecture-rules.md",
+    "05-backend/backend-folder-structure.md",
+    "05-backend/backend-overview.md",
+    "05-backend/backend-implementation-checklist.md",
+    "03-data/entities/identity-access-entities.md",
+    "07-modules/returns-exchanges/features/cross-channel-returns/feature-spec.md",
+    "07-modules/returns-exchanges/features/cross-channel-returns",
+    "07-modules/payments/features/payment-methods/feature-spec.md",
+    "07-modules/payments/features/payment-methods",
+    "03-data/entities/fulfillment-delivery-entities.md",
+    "03-data/entities/ecommerce-entities.md",
+    "03-data/entities/discounts-coupons-entities.md",
+    "03-data/entities/customer-entities.md",
+    "07-modules/catalog/features/attribute-template-management/feature-spec.md",
+    "07-modules/catalog/features/attribute-template-management",
+    "08-user-flows/manager/discount-approval-flow.md",
+    "08-user-flows/cashier/cash-drawer-open-close.md",
+    "07-modules/reporting/features/reporting-readmodels/feature-spec.md",
+    "07-modules/reporting/features/reporting-readmodels",
+    "07-modules/identity-access/features/otp-verification/feature-spec.md",
+    "07-modules/identity-access/features/otp-verification",
+    "07-modules/ecommerce-orders/features/order-status-lifecycle",
+    "07-modules/ecommerce-orders/features/wishlist",
+    "07-modules/memberships/features/loyalty",
+    "07-modules/fulfillment-logistics/features/fulfillment",
+    "07-modules/sales-pos/features/void-cancel-reprint"
   ]
 }

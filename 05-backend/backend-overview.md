@@ -2,10 +2,11 @@
 project: Unified E-POS + E-Commerce
 folder: 05-backend
 stack: .NET Web API, Clean Architecture, PostgreSQL, EF Core
-status: draft
-source: Uploaded BRD, schema design, backend architecture, frontend architecture
-last_reviewed: 2026-04-26
----
+status: active
+source_documents:
+  - Unified_Commerce_Scope_V1.docx
+  - Unified_Commerce_Database_Design_final_V2.docx
+last_reviewed: 2026-04-30
 title: Backend Overview
 tags: [backend, overview, clean-architecture, pos, ecommerce]
 
@@ -49,19 +50,25 @@ Controllers expose APIs. Application services coordinate workflows. Domain prote
 
 ## Backend Scope by Business Area
 
-| Area | Backend responsibility |
+| Area | Backend Responsibility |
 |---|---|
-| Platform administration | Platform admin identity, tenant creation, feature capability assignment |
-| Tenant configuration | Tenant, outlet, theme, settings, feature flags |
-| Identity and access | Staff users, roles, permissions, tenant/outlet role assignments |
-| POS | Till sessions, sales, payments, receipts, returns, exchanges, cash movements |
-| E-Commerce | Carts, orders, addresses, status history, online payment records |
-| AI onboarding | Import review, validation, deduplication decisions, product creation after confirmation |
-| Inventory | Stock movement ledger, balance projection, reservations, transfers, stocktakes |
-| Customers | Tenant-specific customer records, memberships, addresses, customer auth |
-| Payments | Sale/order collections, refunds, exchange differences, allocation rules |
-| Reporting | Tenant/outlet/channel reports from trusted operational data |
-| Audit | Sensitive action traceability |
+| Platform administration | Platform admin identity (`platform_users`), tenant creation, feature capability assignment (`platform_features`, `tenant_feature_entitlements`). |
+| Tenant foundation | Tenant, outlet, outlet addresses, document sequences, operating mode. |
+| Identity and access | Staff users, roles, permissions, role-feature assignments, OTP verification. |
+| Tax and pricing | Tax classes, rates, class-rate links, inclusive/exclusive calculation, rounding, refund reversal. |
+| Catalog | Products, variants, attributes, templates, presets, categories, brands, suppliers, price lists, channel availability, product reviews. |
+| Inventory | Stock ledger, balance projection, reservations, reservation expiry, channel allocation, transfers, stocktakes, purchase receipts. |
+| POS devices and sessions | POS device registration, till assignment, till sessions, cash drawer movements, denomination count, session reconciliation. |
+| POS operations | Sales, sale lines, hold/recall, void/cancel, price override, payment trigger, receipt trigger. |
+| E-Commerce | Carts, cart items, orders, order items, order addresses, order status lifecycle, status history, wishlists, wishlist items. |
+| E-Commerce fulfillment | Delivery methods, zones, rates, delivery documents, delivery items, delivery tracking. |
+| Customers and loyalty | Customer records, auth accounts, OTP identities, addresses, loyalty programs, membership tiers, customer memberships, loyalty transactions. |
+| Payments | Payment method types, tenant payment methods, provider configs, payments, transactions, allocations, refunds. |
+| Discounts | Discount types, scopes, policies, requests, coupons, applications, coupon redemptions. |
+| Returns and exchanges | Return documents, return lines, exchange documents, refund allocations, cross-channel rules. |
+| Offline sync | Typed offline sale/payment queues, sync batches, conflict detection, sync audit. |
+| Reporting | Daily sales/payment/inventory/discount-return read models, audit logs. |
+| Tenant configuration | Feature flags, tenant settings, UI themes, receipt templates, platform features. |
 
 ## Non-Negotiable System Rules
 
@@ -75,9 +82,15 @@ Controllers expose APIs. Application services coordinate workflows. Domain prote
 | Variant is sellable unit | Sale, cart, order, stock, and price workflows use `variant_id` |
 | Stock movements are authoritative | Stock changes must create ledger rows |
 | Balances are projections | `inventory_balances` reflects computed current state |
-| Returns/exchanges are separate documents | Do not model them as negative sales |
-| Payments are allocated | Payment rows connect to sales/orders/refunds/exchanges through allocations |
-| Offline POS must sync safely | Use idempotency, order, conflict handling, and audit |
+| Returns/exchanges are separate documents | Do not model them as negative sales. |
+| Payments are allocated | Payment rows connect to sales/orders/refunds/exchanges through allocations. |
+| Document sequences are tenant-aware | All business document numbers generated via `document_sequences` with row-level locking. |
+| Typed offline queues are staging only | `offline_sale_sync_queue` and `offline_payment_sync_queue` extend `offline_sync_items`; not duplicate sources of truth. |
+| Tax is mandatory before go-live | Tax class must be assigned to all taxable variants before POS operations begin. |
+| Cash drawer is POS-mandatory | Session reconciliation with denomination count and variance check are required. |
+| Reporting read models from real events | `daily_*_summaries` populated from transactions, not manual entries. |
+| OTP codes are hashed | Never store plain OTP; always store hash in `otp_verifications`. |
+| Offline POS must sync safely | Use idempotency, order, conflict handling, and audit. |
 
 ## Backend Boundaries
 
